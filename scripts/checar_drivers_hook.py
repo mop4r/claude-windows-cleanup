@@ -12,7 +12,7 @@ PS1 = Path(__file__).resolve().parent / "checar_drivers.ps1"
 def main() -> int:
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(PS1)],
-                           capture_output=True, text=True, timeout=110)
+                           capture_output=True, text=True, timeout=110, check=False)  # erro do PowerShell nunca trava a sessao
     except (OSError, subprocess.TimeoutExpired) as e:
         print(f"checar_drivers_hook: {type(e).__name__}", file=sys.stderr)
         return 0

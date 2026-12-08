@@ -1,3 +1,5 @@
+# Medida repetida de proposito em tamanho_real.py, mapear_pastas.py e mapear_disco.py: com `python -I` a pasta do
+# script sai do sys.path, entao um nao importa o outro, e cada um roda sozinho.
 import os, sys, stat, ctypes
 from ctypes import wintypes
 k = ctypes.WinDLL('kernel32', use_last_error=True)
