@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t d">
+  <title id="t">limpeza-windows</title>
+  <desc id="d">A Claude Code skill that cleans up and tunes Windows without breaking anything: measure, classify, ask, delete, verify, report.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#161b22"/>
+      <stop offset="1" stop-color="#0f1319"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#f5a524" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="320" rx="18" fill="url(#bg)"/>
+  <rect width="1280" height="320" rx="18" fill="url(#grid)"/>
+
+  <!-- janela de terminal -->
+  <g transform="translate(64 56)">
+    <circle cx="10" cy="10" r="6" fill="#f5a524" fill-opacity="0.9"/>
+    <circle cx="32" cy="10" r="6" fill="#f5a524" fill-opacity="0.45"/>
+    <circle cx="54" cy="10" r="6" fill="#f5a524" fill-opacity="0.2"/>
+  </g>
+
+  <g font-family="'JetBrains Mono','Cascadia Code',Consolas,monospace">
+    <text x="64" y="138" font-size="56" font-weight="700" fill="#e9e3d6">limpeza<tspan fill="#f5a524">-</tspan>windows</text>
+    <text x="64" y="180" font-size="20" fill="#b9b2a4">Claude Code skill · clean up and tune Windows without breaking anything</text>
+
+    <text x="64" y="250" font-size="20" fill="#f5a524">&gt;</text>
+    <text x="88" y="250" font-size="20" fill="#e9e3d6">measure <tspan fill="#f5a524">→</tspan> classify <tspan fill="#f5a524">→</tspan> ask <tspan fill="#f5a524">→</tspan> delete <tspan fill="#f5a524">→</tspan> verify <tspan fill="#f5a524">→</tspan> report</text>
+    <rect x="697" y="233" width="11" height="22" fill="#f5a524">
+      <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1.1s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+
+  <!-- medidor de disco -->
+  <g transform="translate(1000 88)" font-family="'JetBrains Mono','Cascadia Code',Consolas,monospace">
+    <text x="0" y="0" font-size="16" fill="#b9b2a4">C:\ real size</text>
+    <rect x="0" y="18" width="216" height="18" rx="4" fill="#e9e3d6" fill-opacity="0.08"/>
+    <rect x="0" y="18" width="62" height="18" rx="4" fill="#f5a524"/>
+    <text x="0" y="66" font-size="16" fill="#b9b2a4">restore point</text>
+    <text x="216" y="66" font-size="16" fill="#f5a524" text-anchor="end">ok</text>
+    <text x="0" y="94" font-size="16" fill="#b9b2a4">undo journal</text>
+    <text x="216" y="94" font-size="16" fill="#f5a524" text-anchor="end">ok</text>
+    <text x="0" y="122" font-size="16" fill="#b9b2a4">asked first</text>
+    <text x="216" y="122" font-size="16" fill="#f5a524" text-anchor="end">ok</text>
+  </g>
+</svg>

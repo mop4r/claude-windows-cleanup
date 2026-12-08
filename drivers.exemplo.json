@@ -1,0 +1,24 @@
+{
+  "placa": "TUF GAMING B760M-PLUS WIFI D4",
+  "diasEntreChecagens": 30,
+  "asus": {
+    "apiUrl": "https://www.asus.com/support/api/product.asmx/GetPDDrivers?website=global&model=TUF%20GAMING%20B760M-PLUS%20WIFI%20D4&pdhashedid=fvwspeqjjmpqzszi&osid=52&cpu=&LevelTagId=0&siteID=www",
+    "paginaBios": "https://www.asus.com/motherboards-components/motherboards/tuf-gaming/tuf-gaming-b760m-plus-wifi-d4/helpdesk_bios/",
+    "itens": [
+      { "nome": "Rede 2.5G Realtek", "dispositivo": "Realtek Gaming 2.5GbE", "grupo": "LAN", "titulo": "Realtek" },
+      { "nome": "Wi-Fi Intel AX201", "dispositivo": "Wi-Fi 6 AX201", "grupo": "Wireless", "titulo": "Intel" },
+      { "nome": "Bluetooth Intel", "dispositivo": "Intel\\(R\\) Wireless Bluetooth", "grupo": "Bluetooth", "titulo": "Intel" },
+      { "nome": "Audio Realtek", "dispositivo": "^Realtek High Definition Audio", "grupo": "Audio", "titulo": "Realtek" },
+      { "nome": "Intel Serial IO", "dispositivo": "Serial IO I2C", "grupo": "Chipset", "titulo": "Serial ?IO" },
+      { "nome": "Intel ME", "dispositivo": "Management Engine Interface", "grupo": "Chipset", "titulo": "Consumer ME driver|Management Engine Interface" },
+      { "nome": "Intel Chipset INF", "dispositivo": "-", "grupo": "Chipset", "titulo": "Chipset Dri", "instalada": "10.1.20658.8883", "versaoNoTitulo": true }
+    ]
+  },
+  "amd": {
+    "pagina": "https://www.amd.com/en/support/downloads/drivers.html/graphics/radeon-600-500-400/radeon-rx-500-series/radeon-rx-590.html",
+    "padraoArquivo": "whql-amd-software-adrenalin-edition-([0-9.]+)-win11-[a-z]+-vega-polaris\\.exe"
+  },
+  "lembretes": [
+    "Chipset Intel: conferir tambem https://www.intel.com/content/www/us/en/download/19347/chipset-inf-utility.html (a pagina so abre por um navegador ou WebFetch)"
+  ]
+}
