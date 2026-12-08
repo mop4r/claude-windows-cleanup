@@ -1,5 +1,7 @@
 # Catálogo de ajustes (comparado com o optimizerDuck)
 
+> Comparação mais nova e mais ampla, com o Atlas OS (08/12/2026): `catalogo-atlas.md`.
+
 Fonte: github.com/itsfatduck/optimizerDuck (C#, lido em 19/11/2026, só leitura). O que ele tem e esta skill não
 tinha, com a decisão tomada. **Tudo aqui é "perguntar antes"**, um item por vez, medindo antes e depois. Nada disso
 entra em script automático sem o usuário escolher.

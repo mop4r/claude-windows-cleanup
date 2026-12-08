@@ -52,7 +52,8 @@ Mudança em registro, serviço, tarefa agendada ou inicialização passa pelo m�
    (debloat, OneDrive): `references/debloat.md`. FPS e benchmark: `references/desempenho.md`. Drivers (checagem
    mensal opcional e atualização): `references/drivers.md`. Telemetria: `references/telemetria.md`
    (`scripts/telemetria.ps1`, extras de privacidade e IA com `-Listar`/`-Extras`). Ajustes que ainda não estão nos
-   scripts: `references/catalogo-ajustes.md`.
+   scripts: `references/catalogo-ajustes.md` (comparação com o optimizerDuck) e `references/catalogo-atlas.md`
+   (comparação com o Atlas OS: o que completar no `telemetria.ps1`, o que oferecer, o que nunca copiar e o método).
 7. Conferir: GB livres antes/depois, nada vital quebrado (PATH, apps que o usuário usa), nenhum navegador de teste
    aberto (`scripts/orfaos.ps1`).
 8. Erro novo ou armadilha descoberta: acrescentar uma regra `R<n>` em `references/licoes.md` (só acrescentar, nunca
