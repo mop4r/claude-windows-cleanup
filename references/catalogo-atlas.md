@@ -6,6 +6,25 @@ operação, cerca de 41 mil linhas, em 8 partes conferidas arquivo por arquivo. 
 arquivo:linha de cada item, ficam fora da skill (ver o fim). **O Atlas é GPL-3:** chave, valor e comando são fatos e
 podem entrar aqui; código dele não se copia, nem para a cópia pública (MIT). O que for aproveitado se reescreve.
 
+**Implementado em 09/12/2026:** a seção 1 inteira está na base e nos extras do `telemetria.ps1`; a privacidade da
+seção 2 virou extras do `telemetria.ps1` (`Spotlight`, `IAApps`, `AgenteConfiguracoes`, `AreaTransferenciaNuvem`,
+`HistoricoAtividades`, `SincronizarConfiguracoes`, `Fala`, `CameraBloqueio`, `TelemetriaApps`, `PermissoesApps`,
+`Proximidade`); o resto da seção 2 que é registro virou o **`scripts/ajustes.ps1`** (tabela abaixo); do método, os
+itens 1 (`scripts/deprovisionar.ps1`), 2 (`desfazer.ps1 -Verificar`), 3 (já relia; agora também apagar valor, criar e
+apagar chave com desfazer) e 4 (`Remove-ArquivosDiretos`). Continuam manuais: placa de rede, "permitir desligar o
+dispositivo", plano de energia, `cleanmgr /sagerun`, cache do Iniciar, alias do Python, reparo e diagnóstico, e os
+itens 5 a 9 do método.
+
+| `ajustes.ps1 -Extras` | O que muda |
+|---|---|
+| `ExtensoesOcultos`, `AutoPlay` | mostra extensão e arquivo oculto; AutoPlay desligado (só a conta atual) |
+| `ReabrirSessao`, `AssistenciaRemota`, `WebDesconhecida`, `AnonimoRede`, `TelaAzulLegivel` | segurança e conveniência (seção 2) |
+| `UpdateSemReiniciar`, `UpdateAvisar`, `DriverSoFabricante`, `SemInsider`, `DevHomeOutlook` | Windows Update sem desligar nada |
+| `AtrasoInicializacao`, `IndexacaoEnergia`, `ManutencaoSemAcordar`, `InicializacaoRapida`, `MouseSemAceleracao`, `FecharAppTravado`, `ArquivamentoApps`, `SensorArmazenamento` | desempenho, energia e disco |
+
+`ajustes.ps1` tem `-Listar`, `-Simular` e o mesmo ponto de restauração e desfazer do `telemetria.ps1`; lote só com
+itens da conta atual (HKCU) roda sem administrador. Catálogo em `scripts/lib/CatalogoAjustes.ps1`.
+
 O Atlas é um "Windows modificado" para instalar de uma vez, com lista fixa. Esta skill faz ajustes pontuais num PC
 em uso. Por isso **tudo aqui é "perguntar antes"**, um item por vez, salvo o que está marcado "base" (entra no
 `telemetria.ps1` sem perguntar, como o resto da base) e, antes de qualquer ajuste, o ponto de restauração e o registro

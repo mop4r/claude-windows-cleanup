@@ -18,7 +18,7 @@ com desfazer para toda mudança no sistema**.
 
 A maioria dos "limpadores de PC" aplica uma lista fixa e torce. Esta skill trabalha como um técnico cuidadoso:
 **medir → classificar → perguntar → apagar → conferir → relatar**. Cada regra saiu de uma limpeza real que deu errado
-em algum ponto, e as [25 lições numeradas](references/licoes.md) contam exatamente o que aconteceu.
+em algum ponto, e as [26 lições numeradas](references/licoes.md) contam exatamente o que aconteceu.
 
 ## O que ela faz
 
@@ -85,8 +85,10 @@ Todo script funciona também sem o Claude:
 | `python -I scripts/tamanho_real.py <caminhos>` | Tamanho real alocado de pastas ou arquivos |
 | `scripts/exportar_refs.ps1 refs.json` e depois `python -I scripts/mapear_pastas.py refs.json saida.tsv` | Marca cada pasta de programa como referenciada (`REF`) ou órfã (`---`) |
 | `scripts/inicializacao.ps1 [-Tudo] [-Desligar '<Id>' [-Parar]]` | Lista tudo o que sobe com o Windows; desliga pelo Id, com ponto de restauração e desfazer |
-| `scripts/telemetria.ps1 [-Listar] [-Extras Copilot,Recall,...]` | Desliga a telemetria (idempotente); extras de privacidade e IA um por um |
-| `scripts/desfazer.ps1 [-Lote <id> \| -Id <id> \| -Ultimo]` | Lista e desfaz as mudanças registradas |
+| `scripts/telemetria.ps1 [-Listar] [-Simular] [-Extras Copilot,Recall,...]` | Desliga a telemetria (idempotente); 17 extras de privacidade e IA, um por um; `-Simular` mostra o que mudaria sem tocar em nada |
+| `scripts/ajustes.ps1 [-Listar] [-Simular] [-Extras <nomes>]` | 20 ajustes opcionais: mostrar extensões, AutoPlay desligado, Update sem reiniciar com gente logada, driver só do fabricante, sem Insider, atraso de inicialização, inicialização rápida, Sensor de Armazenamento... |
+| `scripts/deprovisionar.ps1 -Familia <PackageFamilyName>` | Depois de remover um app da Store de todas as contas, impede o Windows Update de reinstalar |
+| `scripts/desfazer.ps1 [-Verificar] [-Lote <id> \| -Id <id> \| -Ultimo]` | Lista e desfaz as mudanças registradas; `-Verificar` diz quais uma atualização do Windows reverteu |
 | `scripts/restauracao.ps1 -Descricao "..."` | Cria ponto de restauração, passando do limite de um por 24 h, e confere que ele existe |
 | `scripts/orfaos.ps1` | Lista processos de dev e teste órfãos (`CERTEZA` = pode encerrar, `REVISAR` = conferir antes). Só leitura |
 | `scripts/pool_tags.ps1` | Maiores tags do pool do kernel (paginado e não paginado), sem instalar o poolmon |

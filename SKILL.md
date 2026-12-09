@@ -35,7 +35,12 @@ Mudança em registro, serviço, tarefa agendada ou inicialização passa pelo m�
   1 por 24 h e confere que o ponto apareceu. `telemetria.ps1` e `inicializacao.ps1 -Desligar` já fazem sozinhos.
 - **Cada item grava o valor de antes** em `estado/<PC>/ajustes.jsonl` (dentro da pasta da skill, fora do git).
   `scripts/desfazer.ps1` lista os lotes e volta um lote, um item (`-Id`) ou o último; não volta o que mudou depois
-  (sai `MUDOU`, `-Forcar` para insistir).
+  (sai `MUDOU`, `-Forcar` para insistir). **`desfazer.ps1 -Verificar`** diz, sem mudar nada, o que ainda está
+  aplicado e o que o Windows (ou alguém) reverteu; rodar de novo o script do lote reaplica.
+- **Ajustes opcionais:** `scripts/telemetria.ps1` (privacidade e IA) e `scripts/ajustes.ps1` (segurança, Windows
+  Update, energia, disco), os dois com `-Listar`, `-Simular` e `-Extras <nomes>`. Sempre `-Simular` antes e mostrar
+  ao usuário; um extra por vez, escolhido por ele. Apps removidos que não podem voltar: `scripts/deprovisionar.ps1`
+  (`debloat.md`).
 - **Inicialização: listar com `scripts/inicializacao.ps1`** (`-Tudo` mostra serviços e tarefas de terceiros) e
   desligar pela coluna Id: `-Desligar '<Id>'[,'<Id>'] [-Parar]`.
 - Testes do módulo: `Invoke-Pester -Path scripts/testes` (Pester 3.4 que vem com o Windows).

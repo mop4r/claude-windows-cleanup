@@ -239,6 +239,124 @@ function Set-RegistroAjuste {
   }
 }
 
+function Remove-RegistroAjuste {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string]$Lote,
+    [Parameter(Mandatory)][string]$Chave,
+    [Parameter(Mandatory)][AllowEmptyString()][ValidateLength(0, 255)][string]$Nome
+  )
+  Assert-Lote $Lote
+  $rotulo = "$Chave\$Nome"
+  try { $antes = Read-ValorRegistro $Chave $Nome }
+  catch { return "FALHOU  $rotulo ($($_.Exception.Message))" }
+  if (-not $antes.Existe) { return "ja      $rotulo (ausente)" }
+
+  $id = New-IdItem $Lote
+  Add-LinhaAjuste ([ordered]@{
+      tipo = 'registro'; id = $id; lote = $Lote; chave = $Chave; nome = $Nome
+      existia = $true; tipoAntes = $antes.Tipo; valorAntes = $antes.Valor
+      removido = $true; tipoDepois = $null; valorDepois = $null
+    })
+  try {
+    Remove-ValorRegistro $Chave $Nome
+    $lido = Read-ValorRegistro $Chave $Nome
+    if ($lido.Existe) { throw 'valor ainda existe depois de remover' }
+    return "ok      $rotulo (removido)"
+  } catch {
+    Add-LinhaAjuste ([ordered]@{ tipo = 'falhou'; id = $id; lote = $Lote; motivo = $_.Exception.Message })
+    return "FALHOU  $rotulo ($($_.Exception.Message))"
+  }
+}
+
+function New-ChaveAjuste {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string]$Lote,
+    [Parameter(Mandatory)][string]$Chave
+  )
+  Assert-Lote $Lote
+  try {
+    $p = ConvertTo-CaminhoRegistro $Chave
+    $ausente = Get-PrimeiraChaveAusente $Chave
+  } catch { return "FALHOU  $Chave ($($_.Exception.Message))" }
+  if (-not $ausente) { return "ja      $Chave" }
+
+  $id = New-IdItem $Lote
+  Add-LinhaAjuste ([ordered]@{ tipo = 'chave'; id = $id; lote = $Lote; chave = $Chave; chaveCriada = $ausente })
+  try {
+    $base = Open-Base $p.Hive
+    try {
+      $k = $base.CreateSubKey($p.Sub)
+      if (-not $k) { throw "nao criou $Chave" }
+      $k.Dispose()
+    } finally { $base.Dispose() }
+    if (Get-PrimeiraChaveAusente $Chave) { throw 'chave nao existe depois de criar' }
+    return "ok      $Chave (criada)"
+  } catch {
+    Add-LinhaAjuste ([ordered]@{ tipo = 'falhou'; id = $id; lote = $Lote; motivo = $_.Exception.Message })
+    return "FALHOU  $Chave ($($_.Exception.Message))"
+  }
+}
+
+function Get-AssinaturaChave([string]$Chave) {
+  $p = ConvertTo-CaminhoRegistro $Chave
+  $base = Open-Base $p.Hive
+  try {
+    $k = $base.OpenSubKey($p.Sub, $false)
+    if (-not $k) { return '<sem chave>' }
+    try {
+      $vals = @($k.GetValueNames() | Sort-Object | ForEach-Object {
+          $n = $_
+          $t = $k.GetValueKind($n).ToString()
+          $v = $k.GetValue($n, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+          [ordered]@{ n = $n; t = $t; v = (ConvertTo-ValorGuardado $t $v) }
+        })
+      return (ConvertTo-Json @($vals) -Compress -Depth 5)
+    } finally { $k.Dispose() }
+  } finally { $base.Dispose() }
+}
+
+function Remove-ChaveAjuste {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string]$Lote,
+    [Parameter(Mandatory)][string]$Chave
+  )
+  Assert-Lote $Lote
+  try { $p = ConvertTo-CaminhoRegistro $Chave }
+  catch { return "FALHOU  $Chave ($($_.Exception.Message))" }
+
+  $base = Open-Base $p.Hive
+  $valores = New-Object System.Collections.Generic.List[object]
+  try {
+    $k = $base.OpenSubKey($p.Sub, $false)
+    if (-not $k) { return "ja      $Chave (ausente)" }
+    try {
+      if ($k.SubKeyCount -gt 0) { return "FALHOU  $Chave tem subchaves; nao apago" }
+      if ($k.ValueCount -gt 100) { return "FALHOU  $Chave tem $($k.ValueCount) valores (limite 100)" }
+      foreach ($vn in ($k.GetValueNames() | Sort-Object)) {
+        $t = $k.GetValueKind($vn).ToString()
+        if ($script:TiposRegistro -notcontains $t) { return "FALHOU  $Chave\$vn tipo nao suportado ($t)" }
+        $v = $k.GetValue($vn, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $valores.Add([ordered]@{ nome = $vn; tipo = $t; valor = (ConvertTo-ValorGuardado $t $v) })
+      }
+    } finally { $k.Dispose() }
+  } finally { $base.Dispose() }
+
+  $id = New-IdItem $Lote
+  Add-LinhaAjuste ([ordered]@{ tipo = 'chaveRemovida'; id = $id; lote = $Lote; chave = $Chave; valores = $valores.ToArray() })
+  try {
+    $base2 = Open-Base $p.Hive
+    try { $base2.DeleteSubKey($p.Sub, $false) } finally { $base2.Dispose() }
+    if (-not (Get-PrimeiraChaveAusente $Chave)) { throw 'chave ainda existe depois de apagar' }
+    return "ok      $Chave (removida)"
+  } catch {
+    Add-LinhaAjuste ([ordered]@{ tipo = 'falhou'; id = $id; lote = $Lote; motivo = $_.Exception.Message })
+    return "FALHOU  $Chave ($($_.Exception.Message))"
+  }
+}
+
 # ---------------------------------------------------------------- servico
 
 $script:InicioServico = @{
@@ -339,6 +457,8 @@ function Set-TarefaAjuste {
 function Get-RotuloItem($Item) {
   switch ($Item.tipo) {
     'registro' { return "$($Item.chave)\$($Item.nome)" }
+    'chave' { return "chave $($Item.chave)" }
+    'chaveRemovida' { return "chave $($Item.chave)" }
     'servico' { return "servico $($Item.nome)" }
     default { return "tarefa $($Item.caminho)$($Item.nome)" }
   }
@@ -350,7 +470,7 @@ function Get-Ajustes {
   $linhas = @(Read-LinhasAjuste)
   $fora = @{}
   foreach ($l in $linhas) { if ($l.tipo -in 'falhou', 'desfeito') { $fora[$l.id] = $l.tipo } }
-  $itens = @($linhas | Where-Object { $_.tipo -in 'registro', 'servico', 'tarefa' })
+  $itens = @($linhas | Where-Object { $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa' })
   if ($Lote) {
     return $itens | Where-Object { $_.lote -eq $Lote } | ForEach-Object {
       $it = $_   # dentro do switch, $_ passa a ser o valor testado
@@ -372,6 +492,8 @@ function Get-Ajustes {
 function Get-AtualDoItem($Item) {
   switch ($Item.tipo) {
     'registro' { return (Get-AssinaturaValor (Read-ValorRegistro $Item.chave $Item.nome)) }
+    'chave' { return $(if (Get-PrimeiraChaveAusente $Item.chave) { '<sem chave>' } else { '<chave>' }) }
+    'chaveRemovida' { return (Get-AssinaturaChave $Item.chave) }
     'servico' { $e = Get-EstadoServico $Item.nome; return "$($e.Start)" }
     'tarefa' {
       $t = Get-ScheduledTask -TaskPath $Item.caminho -TaskName $Item.nome -ErrorAction SilentlyContinue
@@ -385,8 +507,15 @@ function Get-AssinaturasDoItem($Item) {
   switch ($Item.tipo) {
     'registro' {
       $a = [pscustomobject]@{ Existe = [bool]$Item.existia; Tipo = $Item.tipoAntes; Valor = $Item.valorAntes }
-      $d = [pscustomobject]@{ Existe = $true; Tipo = $Item.tipoDepois; Valor = $Item.valorDepois }
+      $rem = ($Item.PSObject.Properties.Name -contains 'removido') -and [bool]$Item.removido
+      $d = if ($rem) { [pscustomobject]@{ Existe = $false; Tipo = $null; Valor = $null } }
+           else { [pscustomobject]@{ Existe = $true; Tipo = $Item.tipoDepois; Valor = $Item.valorDepois } }
       return @((Get-AssinaturaValor $a), (Get-AssinaturaValor $d))
+    }
+    'chave' { return @('<sem chave>', '<chave>') }
+    'chaveRemovida' {
+      $vals = @($Item.valores | Sort-Object nome | ForEach-Object { [ordered]@{ n = $_.nome; t = $_.tipo; v = $_.valor } })
+      return @((ConvertTo-Json @($vals) -Compress -Depth 5), '<sem chave>')
     }
     'servico' { return @("$($Item.startAntes)", "$($Item.startDepois)") }
     'tarefa' { return @("$($Item.habilitadaAntes)", "$($Item.habilitadaDepois)") }
@@ -398,6 +527,13 @@ function Restore-Item($Item) {
     'registro' {
       if ($Item.existia) { Write-ValorRegistro $Item.chave $Item.nome $Item.tipoAntes $Item.valorAntes }
       else { Remove-ValorRegistro $Item.chave $Item.nome; Remove-ChavesCriadas $Item.chave $Item.chaveCriada }
+    }
+    'chave' { Remove-ChavesCriadas $Item.chave $Item.chaveCriada }
+    'chaveRemovida' {
+      $p = ConvertTo-CaminhoRegistro $Item.chave
+      $base = Open-Base $p.Hive
+      try { $k = $base.CreateSubKey($p.Sub); if ($k) { $k.Dispose() } } finally { $base.Dispose() }
+      foreach ($v in @($Item.valores)) { Write-ValorRegistro $Item.chave $v.nome $v.tipo $v.valor }
     }
     'servico' {
       if ($null -eq $Item.startAntes) { throw 'nao havia Start antes; nada a voltar' }
@@ -432,7 +568,7 @@ function Undo-Ajuste {
   $fora = @{}
   foreach ($l in $linhas) { if ($l.tipo -in 'falhou', 'desfeito') { $fora[$l.id] = $true } }
   $itens = @($linhas | Where-Object {
-      $_.tipo -in 'registro', 'servico', 'tarefa' -and -not $fora.ContainsKey($_.id) -and
+      $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa' -and -not $fora.ContainsKey($_.id) -and
       $(if ($Id) { $_.id -eq $Id } else { $_.lote -eq $Lote })
     })
   if (-not $itens.Count) { return 'nada a desfazer' }
@@ -452,6 +588,180 @@ function Undo-Ajuste {
       Add-LinhaAjuste ([ordered]@{ tipo = 'desfeito'; id = $it.id; lote = $it.lote; quando = (Get-Date).ToString('o') })
       "voltou  $rotulo"
     } catch { "FALHOU  $rotulo ($($_.Exception.Message))" }
+  }
+}
+
+function Test-Ajustes {
+  [CmdletBinding()]
+  param([string]$Lote)
+  if ($Lote) { Assert-Lote $Lote }
+  $linhas = @(Read-LinhasAjuste)
+  $fora = @{}
+  foreach ($l in $linhas) { if ($l.tipo -in 'falhou', 'desfeito') { $fora[$l.id] = $true } }
+  $itens = @($linhas | Where-Object {
+      $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa' -and
+      -not $fora.ContainsKey($_.id) -and
+      (-not $Lote -or $_.lote -eq $Lote)
+    })
+  foreach ($it in $itens) {
+    $rotulo = Get-RotuloItem $it
+    $sit = $null
+    try {
+      $antes, $depois = Get-AssinaturasDoItem $it
+      $atual = Get-AtualDoItem $it
+      $sit = if ($atual -eq $depois) { 'aplicado' } elseif ($atual -eq $antes) { 'revertido' } else { 'mudou' }
+    } catch {
+      $sit = "erro: $($_.Exception.Message)"
+    }
+    [pscustomobject]@{ Id = $it.id; Lote = $it.lote; Alvo = $rotulo; Situacao = $sit }
+  }
+}
+
+# ---------------------------------------------------------------- arquivos e pacotes
+
+function Remove-ArquivosDiretos {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string]$Pasta,
+    [Parameter(Mandatory)][string]$Padrao
+  )
+  # API do .NET, nunca Get-ChildItem: em pasta do sistema ele ja derrubou um PC (licoes R16b).
+  $dirInfo = New-Object IO.DirectoryInfo $Pasta
+  if (-not $dirInfo.Exists) { return @("nao ha  $Pasta") }
+  if ($dirInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    return @("FALHOU  $Pasta e reparse point; nao apago")
+  }
+  $apagados = 0
+  $saidas = New-Object System.Collections.Generic.List[string]
+  foreach ($arq in @($dirInfo.GetFiles($Padrao, [IO.SearchOption]::TopDirectoryOnly))) {
+    if ($arq.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+      $saidas.Add("pulado  $($arq.FullName) (reparse point)")
+      continue
+    }
+    try {
+      $arq.Delete()
+      $apagados++
+      $saidas.Add("ok      apagado $($arq.FullName)")
+    } catch {
+      $saidas.Add("FALHOU  $($arq.FullName) ($($_.Exception.Message))")
+    }
+  }
+  $saidas.Add("total   $apagados arquivo(s) apagado(s) em $Pasta")
+  return $saidas.ToArray()
+}
+
+function Test-FamiliaPacote {
+  [CmdletBinding()]
+  param([AllowEmptyString()][string]$Familia)
+  if ([string]::IsNullOrEmpty($Familia)) { return $false }
+  return [bool]($Familia -cmatch '^[A-Za-z0-9][A-Za-z0-9.\-]{0,99}_[a-z0-9]{13}$')
+}
+
+# ---------------------------------------------------------------- motor de extras
+
+function Test-ExtraItemAplicavel($It) {
+  if ($It['SoSeExistir'] -and -not (Test-Path -LiteralPath $It['K'])) { return $false }
+  if ($It['SoSeExistirChave'] -and -not (Test-Path -LiteralPath $It['SoSeExistirChave'])) { return $false }
+  return $true
+}
+
+function Test-ExtraItemAplicado($It) {
+  $op = if ($It['Op']) { $It['Op'] } else { 'Valor' }
+  switch ($op) {
+    'CriarChave' { return [bool](-not (Get-PrimeiraChaveAusente $It['K'])) }
+    'ApagarChave' { return [bool](Get-PrimeiraChaveAusente $It['K']) }
+    'Remover' { $v = Read-ValorRegistro $It['K'] $It['N']; return (-not $v.Existe) }
+    default {
+      $tipo = if ($It['T']) { $It['T'] } else { 'DWord' }
+      $v = Read-ValorRegistro $It['K'] $It['N']
+      if (-not $v.Existe -or $v.Tipo -ne $tipo) { return $false }
+      $esperado = ConvertTo-ValorGuardado $tipo $It['V']
+      return ((Get-AssinaturaValor $v) -eq (Get-AssinaturaValor ([pscustomobject]@{ Existe = $true; Tipo = $tipo; Valor = $esperado })))
+    }
+  }
+}
+
+# Nomes de extras como o usuario passou: chamado por "powershell -File", "-Extras A,B" chega como UM texto
+# ("A,B") e nao como lista (licoes R12). Aceita os dois jeitos e confere cada nome contra o catalogo.
+function Resolve-NomesExtras {
+  [CmdletBinding()]
+  param([Parameter(Mandatory)]$Catalogo, [string[]]$Nomes)
+  $saida = New-Object System.Collections.Generic.List[string]
+  foreach ($bruto in @($Nomes)) {
+    foreach ($n in ("$bruto" -split ',')) {
+      $n = $n.Trim()
+      if (-not $n) { continue }
+      $achado = @($Catalogo.Keys | Where-Object { $_ -eq $n })
+      if (-not $achado.Count) { throw "extra desconhecido: $n (validos: $(@($Catalogo.Keys) -join ', '))" }
+      if (-not $saida.Contains($achado[0])) { $saida.Add($achado[0]) }
+    }
+  }
+  if ($saida.Count -gt 50) { throw 'mais de 50 extras num lote' }
+  return $saida.ToArray()
+}
+
+function Get-EstadoExtras {
+  [CmdletBinding()]
+  param([Parameter(Mandatory)]$Catalogo)
+  foreach ($nome in $Catalogo.Keys) {
+    $e = $Catalogo[$nome]
+    if (-not (& $e.Condicao)) { "{0,-24} nao se aplica: {1}" -f $nome, $e.Motivo; continue }
+    $aplic = @($e.Itens | Where-Object { Test-ExtraItemAplicavel $_ })
+    if (-not $aplic.Count) { "{0,-24} nada neste PC" -f $nome; continue }
+    $feitos = @($aplic | Where-Object { Test-ExtraItemAplicado $_ }).Count
+    $estado = if ($feitos -eq $aplic.Count) { 'aplicado' } elseif ($feitos) { "parcial ($feitos de $($aplic.Count))" } else { 'nao aplicado' }
+    "{0,-24} {1}" -f $nome, $estado
+  }
+}
+
+function Invoke-Extras {
+  [CmdletBinding()]
+  param(
+    [string]$Lote,
+    [Parameter(Mandatory)]$Catalogo,
+    [string[]]$Nomes,
+    [switch]$Simular
+  )
+  if (-not $Simular) { Assert-Lote $Lote }
+  foreach ($nome in @($Nomes)) {
+    if (-not $nome) { continue }
+    $e = $Catalogo[$nome]
+    "== Extra: $nome"
+    if (-not (& $e.Condicao)) { "pulado  $nome nao se aplica: $($e.Motivo)"; continue }
+    foreach ($it in $e.Itens) {
+      if (-not (Test-ExtraItemAplicavel $it)) { "nao ha  $($it.K)"; continue }
+      $op = if ($it['Op']) { $it['Op'] } else { 'Valor' }
+      if ($Simular) {
+        if (Test-ExtraItemAplicado $it) {
+          $rot = if ($op -in 'CriarChave', 'ApagarChave') { $it.K } else { "$($it.K)\$($it.N)" }
+          "ja      $rot"
+          continue
+        }
+        switch ($op) {
+          'CriarChave' { "mudaria $($it.K): <sem chave> -> <chave>" }
+          'ApagarChave' { "mudaria $($it.K): <chave> -> <sem chave>" }
+          'Remover' {
+            $v = Read-ValorRegistro $it.K $it.N
+            "mudaria $($it.K)\$($it.N): $($v.Valor) -> <ausente>"
+          }
+          default {
+            $v = Read-ValorRegistro $it.K $it.N
+            $atual = if ($v.Existe) { "$($v.Valor)" } else { '<ausente>' }
+            "mudaria $($it.K)\$($it.N): $atual -> $($it.V)"
+          }
+        }
+        continue
+      }
+      switch ($op) {
+        'CriarChave' { New-ChaveAjuste -Lote $Lote -Chave $it.K }
+        'ApagarChave' { Remove-ChaveAjuste -Lote $Lote -Chave $it.K }
+        'Remover' { Remove-RegistroAjuste -Lote $Lote -Chave $it.K -Nome $it.N }
+        default {
+          $tipo = if ($it['T']) { $it['T'] } else { 'DWord' }
+          Set-RegistroAjuste -Lote $Lote -Chave $it.K -Nome $it.N -Valor $it.V -Tipo $tipo
+        }
+      }
+    }
   }
 }
 
@@ -517,5 +827,6 @@ function New-PontoRestauracao {
 }
 
 Export-ModuleMember -Function Get-ArquivoAjustes, Set-ArquivoAjustes, New-LoteAjuste, Set-RegistroAjuste,
-  Set-ServicoAjuste, Set-TarefaAjuste, Get-Ajustes, Undo-Ajuste, New-PontoRestauracao, Test-Admin,
-  Read-ValorRegistro
+  Remove-RegistroAjuste, New-ChaveAjuste, Remove-ChaveAjuste, Set-ServicoAjuste, Set-TarefaAjuste,
+  Get-Ajustes, Test-Ajustes, Undo-Ajuste, New-PontoRestauracao, Test-Admin, Read-ValorRegistro,
+  Remove-ArquivosDiretos, Test-FamiliaPacote, Resolve-NomesExtras, Get-EstadoExtras, Invoke-Extras

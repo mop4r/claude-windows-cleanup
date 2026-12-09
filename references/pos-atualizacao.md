@@ -2,6 +2,10 @@
 
 Rodar depois do primeiro reinício, já na versão nova (conferir com `(Get-CimInstance Win32_OperatingSystem).BuildNumber`).
 
+**Primeiro passo:** `scripts/desfazer.ps1 -Verificar`. Ele lista cada ajuste registrado como `aplicado`, `revertido`
+(a atualização voltou o valor de antes) ou `mudou`. Para os revertidos, rodar de novo o script do lote
+(`telemetria.ps1` com os mesmos extras, `ajustes.ps1`, `inicializacao.ps1 -Desligar`), que é idempotente.
+
 ## 1. Restos da atualização
 | Item | Tamanho típico | Ação |
 |---|---|---|

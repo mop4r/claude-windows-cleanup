@@ -18,7 +18,7 @@ undo for every system change**.
 
 Most "PC cleaner" scripts apply a fixed list and hope for the best. This skill works the way a careful technician
 would: **measure → classify → ask → delete → verify → report**. Every rule in it came from a real cleanup that went
-wrong at some point, and the [25 numbered lessons](references/licoes.md) say exactly what happened.
+wrong at some point, and the [26 numbered lessons](references/licoes.md) say exactly what happened.
 
 ## What it does
 
@@ -89,8 +89,10 @@ Every script also works without Claude:
 | `python -I scripts/tamanho_real.py <paths>` | Real allocated size of folders or files |
 | `scripts/exportar_refs.ps1 refs.json` then `python -I scripts/mapear_pastas.py refs.json out.tsv` | Marks every program folder as referenced (`REF`) or orphan (`---`) |
 | `scripts/inicializacao.ps1 [-Tudo] [-Desligar '<Id>' [-Parar]]` | Lists everything that starts with Windows; disables by Id, with restore point and undo |
-| `scripts/telemetria.ps1 [-Listar] [-Extras Copilot,Recall,...]` | Turns telemetry off (idempotent); privacy and AI extras one by one |
-| `scripts/desfazer.ps1 [-Lote <id> \| -Id <id> \| -Ultimo]` | Lists and undoes recorded system changes |
+| `scripts/telemetria.ps1 [-Listar] [-Simular] [-Extras Copilot,Recall,...]` | Turns telemetry off (idempotent); 17 privacy and AI extras one by one; `-Simular` shows what would change without touching anything |
+| `scripts/ajustes.ps1 [-Listar] [-Simular] [-Extras <names>]` | 20 opt-in tweaks: show extensions, AutoPlay off, no auto-restart while signed in, drivers only from the vendor, no Insider, startup delay, fast startup, Storage Sense... |
+| `scripts/deprovisionar.ps1 -Familia <PackageFamilyName>` | After removing a Store app from every account, keeps Windows Update from reinstalling it |
+| `scripts/desfazer.ps1 [-Verificar] [-Lote <id> \| -Id <id> \| -Ultimo]` | Lists and undoes recorded system changes; `-Verificar` reports which ones a Windows update reverted |
 | `scripts/restauracao.ps1 -Descricao "..."` | Creates a restore point, past the once-per-24-hours limit, and confirms it exists |
 | `scripts/orfaos.ps1` | Lists orphaned dev and test processes (`CERTEZA` = safe to end, `REVISAR` = check first). Read-only |
 | `scripts/pool_tags.ps1` | Top kernel pool tags (paged and non-paged), without installing poolmon |
@@ -143,6 +145,7 @@ SKILL.md                  entry point: rules, workflow, what is automatic and wh
 references/               one file per topic (disk, RAM, startup, telemetry, drivers, games, lessons...)
 scripts/                  PowerShell and Python tools
 scripts/lib/Ajustes.psm1  restore point + undo journal used by every system change
+scripts/lib/Catalogo*.ps1 the opt-in extras of telemetria.ps1 and ajustes.ps1 (data only)
 scripts/testes/           Pester tests
 drivers.exemplo.json      example driver-check config
 estado/<PC>/ajustes.jsonl undo journal (created on first change, not in git)

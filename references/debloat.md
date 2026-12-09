@@ -22,6 +22,12 @@ Calendário. Mesmo assim, medir antes: em outra conta do PC ele pode estar em us
 - Por app: `Get-AppxPackage -Name <n>` → `Remove-AppxPackage -Package <full>` (`-AllUsers` só se nenhuma outra conta
   usa), e da imagem: `Get-AppxProvisionedPackage -Online | ? DisplayName -eq <n> | Remove-AppxProvisionedPackage -Online`.
   O erro "arquivo não encontrado" desse último aparece mesmo com sucesso: conferir com uma nova consulta.
+- **Para não voltar no Windows Update:** depois de remover de **todas** as contas e da imagem, rodar
+  `scripts/deprovisionar.ps1 -Familia <PackageFamilyName>[,...]` (`-Simular` antes). Ele cria a chave
+  `AppxAllUserStore\Deprovisioned\<família>`, com ponto de restauração e desfazer, e recusa família ainda instalada em
+  alguma conta. Removido só da conta atual (outra conta usa): **não** deprovisionar.
+- Phone Link (`Microsoft.YourPhone`): remover sozinho, depois dos outros; junto com eles pode quebrar o Cross Device
+  Experience Host.
 - Apps sugeridos: `HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent` `DisableWindowsConsumerFeatures=1`;
   `HKCU\...\ContentDeliveryManager` `SilentInstalledAppsEnabled`/`PreInstalledAppsEnabled`/`OemPreInstalledAppsEnabled`/`ContentDeliveryAllowed`/`FeatureManagementEnabled` = 0.
 - `HKLM\...\Communications\ConfigureChatAutoInstall` e `Policies\Microsoft\Dsh` são protegidas (acesso negado até
@@ -32,4 +38,4 @@ Calendário. Mesmo assim, medir antes: em outra conta do PC ele pode estar em us
   `CLSID {018D5C66-4533-4307-9B53-224DE2ED1FE6}` `System.IsPinnedToNameSpaceTree=0` (HKCU) tira o OneDrive do
   Explorer. A política `DisableFileSyncNGSC` (HKLM) **só** se nenhuma conta usa OneDrive.
 - Depois de atualização grande do Windows, conferir se algum app removido voltou e removê-lo de novo
-  (`pos-atualizacao.md`).
+  (`pos-atualizacao.md`); o que foi deprovisionado não deve voltar.

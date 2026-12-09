@@ -7,12 +7,23 @@
   Mantem Windows Update, Defender, Secure Boot e relatorio de erros LOCAL (dumps de tela azul servem de diagnostico).
 
   Extras (so quando o usuario escolher, um por um; ver references/catalogo-ajustes.md):
-    AutoLoggers        registros de diagnostico que rodam desde o boot (DiagLog e WdiContextLog ficam)
-    Copilot            Copilot do Windows e o botao dele
-    Recall             Recall e Click to Do (so Windows 11 24H2+, build 26100+)
-    BuscaNuvem         Cortana, busca na nuvem e na web pela caixa do Iniciar
-    OtimizacaoEntrega  baixar atualizacoes de outros PCs (P2P) desligado; Windows Update continua
-    ConteudoSugerido   apps e dicas sugeridas, instalacao silenciosa de apps sugeridos
+    AutoLoggers              registros de diagnostico que rodam desde o boot (DiagLog e WdiContextLog ficam)
+    Copilot                  Copilot do Windows, app e botao na barra
+    Recall                   Recall e Click to Do (so Windows 11 24H2+, build 26100+)
+    BuscaNuvem               Cortana, busca na nuvem e na web pela caixa do Iniciar
+    OtimizacaoEntrega        baixar atualizacoes de outros PCs (P2P) desligado; Windows Update continua
+    ConteudoSugerido         apps e dicas sugeridas, instalacao silenciosa e dicas online
+    Spotlight                fundo do Spotlight na tela de bloqueio e icone na area de trabalho
+    IAApps                   recursos de IA no Bloco de Notas e no Paint
+    AgenteConfiguracoes      agente de IA nas Configuracoes (so Windows 11 24H2+, build 26100+)
+    AreaTransferenciaNuvem   sincronizacao da area de transferencia e mensagens entre dispositivos
+    HistoricoAtividades      linha do tempo e envio do historico de atividades
+    SincronizarConfiguracoes sincronizacao de tema, navegador, senhas e preferencias na conta Microsoft
+    Fala                     reconhecimento de fala online e lista de idiomas para sites
+    CameraBloqueio           camera na tela de bloqueio
+    TelemetriaApps           telemetria do Office, NVIDIA e MRT (so se instalados)
+    PermissoesApps           nega acesso de apps a diagnostico, conta e IA generativa
+    Proximidade              compartilhamento por proximidade entre dispositivos
 
   Antes de mudar, cria um ponto de restauracao; cada mudanca entra no registro de ajustes do PC
   (desfazer com scripts\desfazer.ps1 -Lote <lote>).
@@ -20,6 +31,7 @@
 .EXAMPLE
   telemetria.ps1                         # base
   telemetria.ps1 -Listar                 # estado de cada extra, sem mudar nada
+  telemetria.ps1 -Simular                # mostra o que mudaria, sem mudar nada
   telemetria.ps1 -Extras Copilot,Recall  # base + extras escolhidos
 
 .OUTPUTS
@@ -28,96 +40,79 @@
 [CmdletBinding()]
 param(
   [switch]$Listar,
-  [ValidateSet('AutoLoggers', 'Copilot', 'Recall', 'BuscaNuvem', 'OtimizacaoEntrega', 'ConteudoSugerido')][string[]]$Extras,
+  # Lista de extras ("A,B" ou A,B); conferida contra o catalogo em Resolve-NomesExtras.
+  [string[]]$Extras,
+  [switch]$Simular,
   [switch]$SemPontoRestauracao
 )
 $ErrorActionPreference = 'Continue'
 Import-Module (Join-Path $PSScriptRoot 'lib\Ajustes.psm1') -Force
-
-$build = [Environment]::OSVersion.Version.Build
-$pol = 'HKLM:\SOFTWARE\Policies\Microsoft'
-$cdm = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
-$autologger = 'HKLM:\SYSTEM\CurrentControlSet\Control\WMI\Autologger'
-
-# Cada item: K chave, N nome, V valor, T tipo (DWord se omitido), SoSeExistir (nao cria a chave).
-$catalogo = [ordered]@{
-  AutoLoggers = @{
-    Condicao = { $true }; Motivo = ''
-    Itens = @('DiagTrack-Listener', 'SQMLogger', 'AppModel', 'CloudExperienceHostOobe', 'DataMarket', 'Cellcore', 'LwtNetLog', 'WiFiSession' |
-        ForEach-Object { @{ K = "$autologger\$_"; N = 'Start'; V = 0; SoSeExistir = $true } })
-  }
-  Copilot = @{
-    Condicao = { $true }; Motivo = ''
-    Itens = @(
-      @{ K = "$pol\Windows\WindowsCopilot"; N = 'TurnOffWindowsCopilot'; V = 1 }
-      @{ K = 'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot'; N = 'TurnOffWindowsCopilot'; V = 1 }
-      @{ K = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; N = 'ShowCopilotButton'; V = 0 }
-    )
-  }
-  Recall = @{
-    Condicao = { $build -ge 26100 }; Motivo = 'so Windows 11 24H2+ (build 26100+)'
-    Itens = @(
-      @{ K = "$pol\Windows\WindowsAI"; N = 'DisableAIDataAnalysis'; V = 1 }
-      @{ K = "$pol\Windows\WindowsAI"; N = 'AllowRecallEnablement'; V = 0 }
-      @{ K = "$pol\Windows\WindowsAI"; N = 'TurnOffSavingSnapshots'; V = 1 }
-      @{ K = "$pol\Windows\WindowsAI"; N = 'DisableClickToDo'; V = 1 }
-      @{ K = 'HKCU:\Software\Policies\Microsoft\Windows\WindowsAI'; N = 'DisableAIDataAnalysis'; V = 1 }
-      @{ K = 'HKCU:\Software\Policies\Microsoft\Windows\WindowsAI'; N = 'DisableClickToDo'; V = 1 }
-    )
-  }
-  BuscaNuvem = @{
-    Condicao = { $true }; Motivo = ''
-    Itens = @(
-      @{ K = "$pol\Windows\Windows Search"; N = 'AllowCortana'; V = 0 }
-      @{ K = "$pol\Windows\Windows Search"; N = 'AllowCloudSearch'; V = 0 }
-      @{ K = "$pol\Windows\Windows Search"; N = 'ConnectedSearchUseWeb'; V = 0 }
-      @{ K = "$pol\Windows\Windows Search"; N = 'DisableWebSearch'; V = 1 }
-      @{ K = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'; N = 'BingSearchEnabled'; V = 0 }
-      @{ K = 'HKCU:\Software\Policies\Microsoft\Windows\Explorer'; N = 'DisableSearchBoxSuggestions'; V = 1 }
-    )
-  }
-  OtimizacaoEntrega = @{
-    Condicao = { $true }; Motivo = ''
-    Itens = @(@{ K = "$pol\Windows\DeliveryOptimization"; N = 'DODownloadMode'; V = 0 })
-  }
-  ConteudoSugerido = @{
-    Condicao = { $true }; Motivo = ''
-    Itens = @('SubscribedContent-338387Enabled', 'SubscribedContent-338388Enabled', 'SubscribedContent-338389Enabled',
-      'SubscribedContent-353698Enabled', 'SystemPaneSuggestionsEnabled', 'SilentInstalledAppsEnabled' |
-        ForEach-Object { @{ K = $cdm; N = $_; V = 0 } })
-  }
-}
-
-function Test-ItemAplicavel($It) { -not $It.SoSeExistir -or (Test-Path -LiteralPath $It.K) }
+$catalogo = & (Join-Path $PSScriptRoot 'lib\CatalogoTelemetria.ps1')
+try { $Extras = @(Resolve-NomesExtras -Catalogo $catalogo -Nomes $Extras) }
+catch { "FALHOU  $($_.Exception.Message)"; exit 1 }
 
 if ($Listar) {
-  foreach ($nome in $catalogo.Keys) {
-    $e = $catalogo[$nome]
-    if (-not (& $e.Condicao)) { "{0,-18} nao se aplica: {1}" -f $nome, $e.Motivo; continue }
-    $aplic = @($e.Itens | Where-Object { Test-ItemAplicavel $_ })
-    $feitos = @($aplic | Where-Object {
-        $v = Read-ValorRegistro $_.K $_.N
-        $v.Existe -and $v.Tipo -eq 'DWord' -and [int64]$v.Valor -eq [int64]$_.V
-      }).Count
-    $estado = if (-not $aplic.Count) { 'nada neste PC' } elseif ($feitos -eq $aplic.Count) { 'aplicado' } elseif ($feitos) { "parcial ($feitos de $($aplic.Count))" } else { 'nao aplicado' }
-    "{0,-18} {1}" -f $nome, $estado
-  }
+  Get-EstadoExtras -Catalogo $catalogo
   exit 0
 }
 
-if (-not (Test-Admin)) { 'FALHOU  precisa de PowerShell como administrador'; exit 2 }
-$ponto = $null
-if (-not $SemPontoRestauracao) {
-  try { $ponto = New-PontoRestauracao -Descricao 'limpeza-windows: antes da telemetria'; "ok      ponto de restauracao $ponto" }
-  catch { "FALHOU  ponto de restauracao: $($_.Exception.Message) (nada foi mudado; -SemPontoRestauracao para seguir sem)"; exit 3 }
+$pol = 'HKLM:\SOFTWARE\Policies\Microsoft'
+$lote = $null
+if (-not $Simular) {
+  if (-not (Test-Admin)) { 'FALHOU  precisa de PowerShell como administrador'; exit 2 }
+  $ponto = $null
+  if (-not $SemPontoRestauracao) {
+    try { $ponto = New-PontoRestauracao -Descricao 'limpeza-windows: antes da telemetria'; "ok      ponto de restauracao $ponto" }
+    catch { "FALHOU  ponto de restauracao: $($_.Exception.Message) (nada foi mudado; -SemPontoRestauracao para seguir sem)"; exit 3 }
+  }
+  $desc = 'telemetria: base' + $(if ($Extras) { ' + ' + ($Extras -join ', ') } else { '' })
+  $lote = New-LoteAjuste -Descricao $desc -PontoRestauracao $ponto
 }
-$desc = 'telemetria: base' + $(if ($Extras) { ' + ' + ($Extras -join ', ') } else { '' })
-$lote = New-LoteAjuste -Descricao $desc -PontoRestauracao $ponto
+
 $saidas = New-Object System.Collections.Generic.List[string]
 function Out-Linha([string]$t) { $saidas.Add($t); $t }
-function Definir-Valor($chave, $nome, $valor, $tipo = 'DWord') { Out-Linha (Set-RegistroAjuste -Lote $lote -Chave $chave -Nome $nome -Valor $valor -Tipo $tipo) }
-function Desligar-Servico($nome) { Out-Linha (Set-ServicoAjuste -Lote $lote -Nome $nome -Inicio Desativado -Parar) }
-function Desligar-Tarefa($caminho, $nome) { Out-Linha (Set-TarefaAjuste -Lote $lote -Caminho $caminho -Nome $nome -Habilitada $false) }
+function Definir-Valor($chave, $nome, $valor, $tipo = 'DWord') {
+  if ($Simular) {
+    $v = Read-ValorRegistro $chave $nome
+    if ($v.Existe -and $v.Tipo -eq $tipo -and "$($v.Valor)" -eq "$valor") { Out-Linha "ja      $chave\$nome" }
+    else {
+      $atual = if ($v.Existe) { "$($v.Valor)" } else { '<ausente>' }
+      Out-Linha "mudaria $chave\$nome`: $atual -> $valor"
+    }
+    return
+  }
+  Out-Linha (Set-RegistroAjuste -Lote $lote -Chave $chave -Nome $nome -Valor $valor -Tipo $tipo)
+}
+function Remover-Valor($chave, $nome) {
+  if ($Simular) {
+    $v = Read-ValorRegistro $chave $nome
+    if (-not $v.Existe) { Out-Linha "ja      $chave\$nome (ausente)" }
+    else { Out-Linha "mudaria $chave\$nome`: $($v.Valor) -> <ausente>" }
+    return
+  }
+  Out-Linha (Remove-RegistroAjuste -Lote $lote -Chave $chave -Nome $nome)
+}
+function Desligar-Servico($nome) {
+  if ($Simular) {
+    $svc = Get-Service -Name $nome -ErrorAction SilentlyContinue
+    if (-not $svc) { Out-Linha "nao ha  servico $nome"; return }
+    $start = (Read-ValorRegistro "HKLM:\SYSTEM\CurrentControlSet\Services\$nome" 'Start').Valor
+    if ([int]$start -eq 4 -and $svc.Status -ne 'Running') { Out-Linha "ja      servico $nome (Desativado)" }
+    else { Out-Linha "mudaria servico $nome -> Desativado, parado" }
+    return
+  }
+  Out-Linha (Set-ServicoAjuste -Lote $lote -Nome $nome -Inicio Desativado -Parar)
+}
+function Desligar-Tarefa($caminho, $nome) {
+  if ($Simular) {
+    $t = Get-ScheduledTask -TaskPath $caminho -TaskName $nome -ErrorAction SilentlyContinue
+    if (-not $t) { Out-Linha "nao ha  tarefa $caminho$nome"; return }
+    if ($t.State -eq 'Disabled') { Out-Linha "ja      tarefa $caminho$nome" }
+    else { Out-Linha "mudaria tarefa $caminho$nome -> desabilitada" }
+    return
+  }
+  Out-Linha (Set-TarefaAjuste -Lote $lote -Caminho $caminho -Nome $nome -Habilitada $false)
+}
 
 "== Windows: diagnostico e coleta (maquina)"
 Definir-Valor "$pol\Windows\DataCollection" AllowTelemetry 0
@@ -126,14 +121,19 @@ Definir-Valor "$pol\Windows\DataCollection" AllowDeviceNameInTelemetry 0
 Definir-Valor "$pol\Windows\DataCollection" LimitDiagnosticLogCollection 1
 Definir-Valor "$pol\Windows\DataCollection" DisableOneSettingsDownloads 1
 Definir-Valor "$pol\SQMClient\Windows" CEIPEnable 0
+Definir-Valor "$pol\AppV\CEIP" CEIPEnable 0
 Definir-Valor "$pol\Windows\AppCompat" AITEnable 0
 Definir-Valor "$pol\Windows\AppCompat" DisableInventory 1
 Definir-Valor "$pol\Windows\System" PublishUserActivities 0
 Definir-Valor "$pol\Windows\System" UploadUserActivities 0
 Definir-Valor "$pol\Windows\AdvertisingInfo" DisabledByGroupPolicy 1
+Definir-Valor 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AdvertisingInfo' Enabled 0
 Definir-Valor "$pol\Windows\CloudContent" DisableTailoredExperiencesWithDiagnosticData 1
 Definir-Valor "$pol\Windows\Windows Error Reporting" DontSendAdditionalData 1
 Definir-Valor "$pol\InputPersonalization" AllowInputPersonalization 0
+Definir-Valor 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' DOTNET_CLI_TELEMETRY_OPTOUT '1' 'String'
+Definir-Valor 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' POWERSHELL_TELEMETRY_OPTOUT '1' 'String'
+Remover-Valor 'HKLM:\SYSTEM\CurrentControlSet\Control\Ubpm' CriticalMaintenance_UsageDataReporting
 
 "== Windows: privacidade (usuario atual)"
 Definir-Valor 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo' Enabled 0
@@ -147,6 +147,20 @@ Definir-Valor 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced
 
 "== Servicos"
 Desligar-Servico DiagTrack          # Experiencias do Usuario Conectado e Telemetria
+foreach ($subLog in 'AutoLogger', 'ShutdownLogger') {
+  $pastaLog = Join-Path $env:ProgramData "Microsoft\Diagnosis\ETLLogs\$subLog"
+  if ($Simular) {
+    $dirLog = New-Object IO.DirectoryInfo $pastaLog
+    if (-not $dirLog.Exists) { "nao ha  $pastaLog" }
+    else {
+      # .NET, nunca Get-ChildItem em pasta do sistema (licoes R16b)
+      $arqs = @(try { $dirLog.GetFiles('DiagTrack*', [IO.SearchOption]::TopDirectoryOnly) } catch { })
+      if ($arqs.Count) { "mudaria apagar $($arqs.Count) arquivo(s) DiagTrack* em $pastaLog" } else { "ja      sem DiagTrack* em $pastaLog" }
+    }
+  } else {
+    Remove-ArquivosDiretos -Pasta $pastaLog -Padrao 'DiagTrack*' | ForEach-Object { Out-Linha $_ }
+  }
+}
 Desligar-Servico dmwappushservice   # roteamento de mensagens push de telemetria
 Desligar-Servico InventorySvc       # inventario e avaliacao de compatibilidade
 
@@ -176,37 +190,32 @@ Definir-Valor "$pol\VisualStudio\SQM" OptIn 0
 Definir-Valor "$pol\VisualStudio\Feedback" DisableFeedbackDialog 1
 foreach ($v in 'DOTNET_CLI_TELEMETRY_OPTOUT', 'POWERSHELL_TELEMETRY_OPTOUT', 'VSCODE_TELEMETRY_OPTOUT') {
   if ([Environment]::GetEnvironmentVariable($v, 'User') -eq '1') { "ja      variavel de usuario $v=1" }
+  elseif ($Simular) { "mudaria variavel de usuario $v=1" }
   else { [Environment]::SetEnvironmentVariable($v, '1', 'User'); "ok      variavel de usuario $v=1" }
 }
-# AMD: o instalador do Adrenalin copia o AUEP64.msi (User Experience Program = telemetria) e agenda
-# a tarefa AMDInstallLauncher (InstallManagerApp.exe /InstallAUEP) para instalar no proximo logon
 Get-ScheduledTask | Where-Object { $_.TaskName -match '^AMDInstallLauncher$|AUEP' } | ForEach-Object { Desligar-Tarefa $_.TaskPath $_.TaskName }
-Remove-Item 'C:\Program Files\AMD\CNext\CNext\AUEP64.msi' -Force -ErrorAction SilentlyContinue
+if (-not $Simular) { Remove-Item 'C:\Program Files\AMD\CNext\CNext\AUEP64.msi' -Force -ErrorAction SilentlyContinue }
 $auep = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties.Name -contains 'DisplayName' -and $_.DisplayName -match 'User Experience Program' }
 if ($auep) { "ATENCAO: AMD User Experience Program instalado ($($auep.DisplayName)); desinstalar: $($auep.UninstallString)" }
 
-# VS Code: telemetry.telemetryLevel = off (settings.json e JSON com comentarios: so acrescenta se faltar, com copia antes)
 $vs = "$env:APPDATA\Code\User\settings.json"
 if (Test-Path $vs) {
   $txt = Get-Content $vs -Raw
   if ($txt -notmatch '"telemetry\.telemetryLevel"') {
-    Copy-Item $vs ("$vs.bak-{0:yyyyMMdd}" -f (Get-Date)) -Force
-    $novo = $txt -replace '^\s*\{', "{`n    `"telemetry.telemetryLevel`": `"off`","
-    [IO.File]::WriteAllText($vs, $novo, (New-Object Text.UTF8Encoding $false)); "ok      VS Code telemetry.telemetryLevel=off"
+    if ($Simular) { "mudaria VS Code telemetry.telemetryLevel=off" }
+    else {
+      Copy-Item $vs ("$vs.bak-{0:yyyyMMdd}" -f (Get-Date)) -Force
+      $novo = $txt -replace '^\s*\{', "{`n    `"telemetry.telemetryLevel`": `"off`","
+      [IO.File]::WriteAllText($vs, $novo, (New-Object Text.UTF8Encoding $false)); "ok      VS Code telemetry.telemetryLevel=off"
+    }
   } else { "ja      VS Code: telemetry.telemetryLevel ja definido" }
 }
 
-foreach ($nome in $Extras) {
-  $e = $catalogo[$nome]
-  "== Extra: $nome"
-  if (-not (& $e.Condicao)) { Out-Linha "pulado  $nome nao se aplica: $($e.Motivo)"; continue }
-  foreach ($it in $e.Itens) {
-    if (-not (Test-ItemAplicavel $it)) { "nao ha  $($it.K)"; continue }
-    $tipo = if ($it.T) { $it.T } else { 'DWord' }
-    Definir-Valor $it.K $it.N $it.V $tipo
-  }
+if ($Extras) {
+  Invoke-Extras -Lote $lote -Catalogo $catalogo -Nomes $Extras -Simular:$Simular | ForEach-Object { Out-Linha $_ }
 }
 
+if ($Simular) { "fim: simulacao (nada foi mudado)"; exit 0 }
 $falhas = @($saidas | Where-Object { $_ -match '^FALHOU' }).Count
 "fim: lote $lote, $falhas falha(s)  (desfazer: scripts\desfazer.ps1 -Lote $lote)"
 if ($falhas) { exit 1 }

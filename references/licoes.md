@@ -151,3 +151,5 @@ próprio servidor. **Por quê:** encerrar a "raiz solta" derrubou o `ng serve` q
 do repo) escuta a porta do servidor (`Get-NetTCPConnection -State Listen -OwningProcess`); se escuta, não é órfão.
 Depois de encerrar qualquer coisa, conferir que o servidor ainda responde. (O `orfaos.ps1` já olha a árvore toda a
 partir da raiz.)
+
+R24 (2026-12-09): script da skill com parâmetro de lista (`-Extras A,B`) separa por vírgula e confere contra o catálogo dentro do script (`Resolve-NomesExtras`), nunca com `ValidateSet`. **Por quê:** chamado por `powershell -File`, como a skill manda, `A,B` chega como um texto só (R12c); o `ValidateSet` recusava a lista inteira, no `ajustes.ps1` novo e no `telemetria.ps1` antigo, e os testes de função passavam. **Como aplicar:** todo script novo com lista usa `Resolve-NomesExtras` (ou o mesmo padrão) e ganha um teste que o chama num processo novo por `-File` com `A,B` e com um nome inválido.

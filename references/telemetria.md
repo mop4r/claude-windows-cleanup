@@ -3,7 +3,9 @@
 Aplicar com `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/telemetria.ps1`, como admin. O script é
 idempotente e imprime `ok`/`ja`/`FALHOU` por item. Ele cria um **ponto de restauração** antes
 (`-SemPontoRestauracao` pula) e grava cada mudança no registro de ajustes do PC: `scripts/desfazer.ps1 -Lote <lote>`
-volta tudo (o lote sai na última linha).
+volta tudo (o lote sai na última linha). **`-Simular`** mostra o que a base e os extras escolhidos mudariam
+(`mudaria`/`ja`), sem administrador e sem gravar nada: rodar antes de aplicar e mostrar ao usuário. O catálogo dos
+extras fica em `scripts/lib/CatalogoTelemetria.ps1`.
 
 ## Extras de privacidade e IA (perguntar antes, um por um)
 `telemetria.ps1 -Listar` mostra o estado de cada um sem mudar nada; `-Extras Copilot,Recall` aplica a base mais os
@@ -11,11 +13,26 @@ escolhidos.
 | Extra | O que muda | Observação |
 |---|---|---|
 | `AutoLoggers` | `Start=0` nos registros de diagnóstico que rodam desde o boot (DiagTrack-Listener, SQMLogger, AppModel, CloudExperienceHostOobe, DataMarket, Cellcore, LwtNetLog, WiFiSession), só os que existem | `DiagLog` e `WdiContextLog` ficam de propósito (diagnóstico de problemas) |
-| `Copilot` | política `TurnOffWindowsCopilot` (máquina e usuário), botão escondido | |
+| `Copilot` | política `TurnOffWindowsCopilot` (máquina e usuário), botão escondido, `RemoveMicrosoftCopilotApp=1` (tira o app) | |
 | `Recall` | `WindowsAI`: sem análise de dados, sem Recall, sem instantâneos, sem Click to Do | só build 26100+ |
-| `BuscaNuvem` | Cortana, busca na nuvem e na web pela caixa do Iniciar, sugestões | a busca local continua |
+| `BuscaNuvem` | Cortana, busca na nuvem e na web pela caixa do Iniciar, sugestões (`DisableSearchBoxSuggestions` também na máquina: no Pro, sem ela a web continua), conteúdo dinâmico e localização na busca, `SearchSettings` da conta | a busca local continua |
 | `OtimizacaoEntrega` | `DODownloadMode=0` (baixa só da Microsoft, sem P2P) | o Windows Update continua |
-| `ConteudoSugerido` | `ContentDeliveryManager`: dicas, apps sugeridos e instalação silenciosa deles | só a conta atual |
+| `ConteudoSugerido` | `ContentDeliveryManager`: dicas, apps sugeridos e instalação silenciosa deles; conteúdo otimizado da nuvem, dicas de boas-vindas (`DisableSoftLanding`) e dicas online nas Configurações | o HKCU vale só para a conta atual |
+| `Spotlight` | papel de parede e dicas do Spotlight na tela de bloqueio, no Centro de Ações e nas Configurações; ícone "Saiba mais sobre esta imagem" | perguntar: há quem goste do papel de parede |
+| `IAApps` | IA do Bloco de Notas e do Paint (Cocreator, criador de imagem, preenchimento generativo) | política: sobrevive a atualizar o app |
+| `AgenteConfiguracoes` | agente de IA das Configurações (`DisableSettingsAgent`) | só build 26100+ (Copilot+) |
+| `AreaTransferenciaNuvem` | área de transferência e mensagens entre aparelhos | Win+V local continua |
+| `HistoricoAtividades` | linha do tempo (`EnableActivityFeed=0`) | |
+| `SincronizarConfiguracoes` | tema, navegador, senhas e acessibilidade não acompanham a conta Microsoft | outro PC da mesma conta para de receber |
+| `Fala` | reconhecimento de fala online, atualização do modelo de fala, lista de idiomas enviada a sites | ditado online para |
+| `CameraBloqueio` | câmera na tela de bloqueio | |
+| `TelemetriaApps` | Office (só se instalado), NVIDIA (só se instalado), relatório do MRT | |
+| `PermissoesApps` | apps sem acesso a diagnóstico, informações da conta e IA generativa | |
+| `Proximidade` | compartilhamento por proximidade entre aparelhos | |
+
+A base também põe `DOTNET_CLI_TELEMETRY_OPTOUT` e `POWERSHELL_TELEMETRY_OPTOUT` na máquina (todas as contas), tira o
+relatório de uso da manutenção crítica (`Ubpm`) e apaga os logs `DiagTrack*` de `ETLLogs\AutoLogger` e
+`ShutdownLogger` depois de parar o serviço (recusa pasta que seja link ou junção).
 
 **Reaplicar** depois de atualização grande do Windows e depois de cada atualização do driver AMD.
 
