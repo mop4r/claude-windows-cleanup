@@ -41,6 +41,7 @@ Mudança em registro, serviço, tarefa agendada ou inicialização passa pelo m�
   Update, energia, disco), os dois com `-Listar`, `-Simular` e `-Extras <nomes>`. Sempre `-Simular` antes e mostrar
   ao usuário; um extra por vez, escolhido por ele. Apps removidos que não podem voltar: `scripts/deprovisionar.ps1`
   (`debloat.md`).
+- **Índice de busca:** `scripts/indice-busca.ps1 -Listar | -Excluir <pasta> | -Incluir <pasta> [-Simular]` (COM, com autoconferência só de leitura antes de qualquer escrita, inclusive no desfazer). **Contas reais e uso de app por conta:** `scripts/contas.ps1 [-Pacote <PFN>]`. **PC gerenciado** (domínio, Entra ID, MDM): `telemetria.ps1` e `ajustes.ps1` avisam e pulam política em `HKLM\...\Policies` (só com `-MesmoGerenciado`).
 - **Inicialização: listar com `scripts/inicializacao.ps1`** (`-Tudo` mostra serviços e tarefas de terceiros) e
   desligar pela coluna Id: `-Desligar '<Id>'[,'<Id>'] [-Parar]`.
 - Testes do módulo: `Invoke-Pester -Path scripts/testes` (Pester 3.4 que vem com o Windows).

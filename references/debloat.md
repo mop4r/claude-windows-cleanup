@@ -4,6 +4,7 @@
 `C:\Users\<u>\AppData\Local\Packages\<PackageFamilyName>`: contar os arquivos fora de `\AC\` e `\SystemAppData\` e
 pegar a data do mais novo. **2 a 4 arquivos = nunca aberto** (só o que o registro do app cria; a data acompanha a
 última atualização do Windows). Dezenas ou mais = usado. Medir em **todas** as contas (R11).
+`scripts/contas.ps1 -Pacote <PackageFamilyName>` faz essa contagem em todas as contas reais (`ProfileList`, só `S-1-5-21-*`/`S-1-12-1-*`) e diz "nunca aberto".
 
 ## Apresentar ao usuário (perguntar antes)
 Grupos: A) nunca aberto em nenhuma conta, sem efeito colateral; B) usado há muito tempo; C) nunca aberto mas é bom

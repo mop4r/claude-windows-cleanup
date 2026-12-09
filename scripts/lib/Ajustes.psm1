@@ -426,6 +426,23 @@ function Set-ServicoAjuste {
 
 # ---------------------------------------------------------------- tarefa agendada
 
+function Get-TarefaCom([string]$Caminho, [string]$Nome) {
+  $svc = New-Object -ComObject Schedule.Service
+  $svc.Connect()
+  $pasta = $Caminho.TrimEnd('\')
+  if (-not $pasta) { $pasta = '\' }
+  $folder = $svc.GetFolder($pasta)
+  $task = $folder.GetTask($Nome)
+  return [pscustomobject]@{ Folder = $folder; Task = $task; Habilitada = [bool]$task.Enabled }
+}
+
+function Set-TarefaCom([string]$Caminho, [string]$Nome, [bool]$Habilitada) {
+  $info = Get-TarefaCom $Caminho $Nome
+  $info.Task.Enabled = $Habilitada
+  $reler = $info.Folder.GetTask($Nome)
+  if ([bool]$reler.Enabled -ne $Habilitada) { throw 'estado nao mudou via COM' }
+}
+
 function Set-TarefaAjuste {
   [CmdletBinding()]
   param(
@@ -435,17 +452,35 @@ function Set-TarefaAjuste {
     [Parameter(Mandatory)][bool]$Habilitada
   )
   Assert-Lote $Lote
+  $viaCom = $false
   $t = Get-ScheduledTask -TaskPath $Caminho -TaskName $Nome -ErrorAction SilentlyContinue
-  if (-not $t) { return "nao ha  tarefa $Caminho$Nome" }
-  $antes = $t.State -ne 'Disabled'
+  if ($t) {
+    $antes = $t.State -ne 'Disabled'
+  } else {
+    try {
+      $comInfo = Get-TarefaCom $Caminho $Nome
+      $antes = $comInfo.Habilitada
+      $viaCom = $true
+    } catch {
+      return "nao ha  tarefa $Caminho$Nome"
+    }
+  }
   if ($antes -eq $Habilitada) { return "ja      tarefa $Caminho$Nome" }
   $id = New-IdItem $Lote
   Add-LinhaAjuste ([ordered]@{ tipo = 'tarefa'; id = $id; lote = $Lote; caminho = $Caminho; nome = $Nome; habilitadaAntes = $antes; habilitadaDepois = $Habilitada })
   try {
-    if ($Habilitada) { $t | Enable-ScheduledTask -ErrorAction Stop | Out-Null } else { $t | Disable-ScheduledTask -ErrorAction Stop | Out-Null }
-    $agora = (Get-ScheduledTask -TaskPath $Caminho -TaskName $Nome).State -ne 'Disabled'
-    if ($agora -ne $Habilitada) { throw 'estado nao mudou' }
-    return "ok      tarefa $Caminho$Nome -> $(if ($Habilitada) { 'habilitada' } else { 'desabilitada' })"
+    if (-not $viaCom) {
+      try {
+        if ($Habilitada) { $t | Enable-ScheduledTask -ErrorAction Stop | Out-Null } else { $t | Disable-ScheduledTask -ErrorAction Stop | Out-Null }
+        $agora = (Get-ScheduledTask -TaskPath $Caminho -TaskName $Nome).State -ne 'Disabled'
+        if ($agora -ne $Habilitada) { throw 'estado nao mudou' }
+        return "ok      tarefa $Caminho$Nome -> $(if ($Habilitada) { 'habilitada' } else { 'desabilitada' })"
+      } catch {
+        $viaCom = $true
+      }
+    }
+    Set-TarefaCom $Caminho $Nome $Habilitada
+    return "ok      tarefa $Caminho$Nome -> $(if ($Habilitada) { 'habilitada' } else { 'desabilitada' }) (via COM)"
   } catch {
     Add-LinhaAjuste ([ordered]@{ tipo = 'falhou'; id = $id; lote = $Lote; motivo = $_.Exception.Message })
     return "FALHOU  tarefa $Caminho$Nome ($($_.Exception.Message))"
@@ -460,6 +495,7 @@ function Get-RotuloItem($Item) {
     'chave' { return "chave $($Item.chave)" }
     'chaveRemovida' { return "chave $($Item.chave)" }
     'servico' { return "servico $($Item.nome)" }
+    'escopoBusca' { return "escopo $($Item.url)" }
     default { return "tarefa $($Item.caminho)$($Item.nome)" }
   }
 }
@@ -470,7 +506,7 @@ function Get-Ajustes {
   $linhas = @(Read-LinhasAjuste)
   $fora = @{}
   foreach ($l in $linhas) { if ($l.tipo -in 'falhou', 'desfeito') { $fora[$l.id] = $l.tipo } }
-  $itens = @($linhas | Where-Object { $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa' })
+  $itens = @($linhas | Where-Object { $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa', 'escopoBusca' })
   if ($Lote) {
     return $itens | Where-Object { $_.lote -eq $Lote } | ForEach-Object {
       $it = $_   # dentro do switch, $_ passa a ser o valor testado
@@ -500,6 +536,7 @@ function Get-AtualDoItem($Item) {
       if (-not $t) { return '<sem tarefa>' }
       return "$($t.State -ne 'Disabled')"
     }
+    'escopoBusca' { return "$(Get-EscopoBuscaIncluido -Url $Item.url)" }
   }
 }
 
@@ -519,6 +556,7 @@ function Get-AssinaturasDoItem($Item) {
     }
     'servico' { return @("$($Item.startAntes)", "$($Item.startDepois)") }
     'tarefa' { return @("$($Item.habilitadaAntes)", "$($Item.habilitadaDepois)") }
+    'escopoBusca' { return @("$($Item.incluirAntes)", "$($Item.incluirDepois)") }
   }
 }
 
@@ -543,9 +581,14 @@ function Restore-Item($Item) {
       }
     }
     'tarefa' {
-      $t = Get-ScheduledTask -TaskPath $Item.caminho -TaskName $Item.nome -ErrorAction Stop
-      if ($Item.habilitadaAntes) { $t | Enable-ScheduledTask -ErrorAction Stop | Out-Null } else { $t | Disable-ScheduledTask -ErrorAction Stop | Out-Null }
+      try {
+        $t = Get-ScheduledTask -TaskPath $Item.caminho -TaskName $Item.nome -ErrorAction Stop
+        if ($Item.habilitadaAntes) { $t | Enable-ScheduledTask -ErrorAction Stop | Out-Null } else { $t | Disable-ScheduledTask -ErrorAction Stop | Out-Null }
+      } catch {
+        Set-TarefaCom $Item.caminho $Item.nome ([bool]$Item.habilitadaAntes)
+      }
     }
+    'escopoBusca' { Restore-EscopoBusca -Item $Item }
   }
 }
 
@@ -568,7 +611,7 @@ function Undo-Ajuste {
   $fora = @{}
   foreach ($l in $linhas) { if ($l.tipo -in 'falhou', 'desfeito') { $fora[$l.id] = $true } }
   $itens = @($linhas | Where-Object {
-      $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa' -and -not $fora.ContainsKey($_.id) -and
+      $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa', 'escopoBusca' -and -not $fora.ContainsKey($_.id) -and
       $(if ($Id) { $_.id -eq $Id } else { $_.lote -eq $Lote })
     })
   if (-not $itens.Count) { return 'nada a desfazer' }
@@ -599,7 +642,7 @@ function Test-Ajustes {
   $fora = @{}
   foreach ($l in $linhas) { if ($l.tipo -in 'falhou', 'desfeito') { $fora[$l.id] = $true } }
   $itens = @($linhas | Where-Object {
-      $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa' -and
+      $_.tipo -in 'registro', 'chave', 'chaveRemovida', 'servico', 'tarefa', 'escopoBusca' -and
       -not $fora.ContainsKey($_.id) -and
       (-not $Lote -or $_.lote -eq $Lote)
     })
@@ -720,7 +763,8 @@ function Invoke-Extras {
     [string]$Lote,
     [Parameter(Mandatory)]$Catalogo,
     [string[]]$Nomes,
-    [switch]$Simular
+    [switch]$Simular,
+    [switch]$PularPoliticasHklm
   )
   if (-not $Simular) { Assert-Lote $Lote }
   foreach ($nome in @($Nomes)) {
@@ -729,6 +773,11 @@ function Invoke-Extras {
     "== Extra: $nome"
     if (-not (& $e.Condicao)) { "pulado  $nome nao se aplica: $($e.Motivo)"; continue }
     foreach ($it in $e.Itens) {
+      if ($PularPoliticasHklm -and ($it.K -like 'HKLM:\SOFTWARE\Policies\*')) {
+        $rot = if ($it.ContainsKey('N') -and $it.N) { "$($it.K)\$($it.N)" } else { $it.K }
+        "pulado  $rot (PC gerenciado)"
+        continue
+      }
       if (-not (Test-ExtraItemAplicavel $it)) { "nao ha  $($it.K)"; continue }
       $op = if ($it['Op']) { $it['Op'] } else { 'Valor' }
       if ($Simular) {
@@ -762,6 +811,413 @@ function Invoke-Extras {
         }
       }
     }
+  }
+}
+
+# ---------------------------------------------------------------- PC gerenciado
+
+function Get-PcGerenciado {
+  $motivos = New-Object System.Collections.Generic.List[string]
+  $addMotivo = {
+    param([string]$m)
+    if ($motivos -notcontains $m) { $motivos.Add($m) }
+  }
+  try {
+    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+    if ($cs -and $cs.PartOfDomain) { & $addMotivo 'dominio' }
+  } catch { }
+
+  $dsreg = Join-Path $env:SystemRoot 'System32\dsregcmd.exe'
+  if (Test-Path -LiteralPath $dsreg) {
+    try {
+      $psi = New-Object System.Diagnostics.ProcessStartInfo
+      $psi.FileName = $dsreg
+      $psi.Arguments = '/status'
+      $psi.RedirectStandardOutput = $true
+      $psi.RedirectStandardError = $true
+      $psi.UseShellExecute = $false
+      $psi.CreateNoWindow = $true
+      $proc = [System.Diagnostics.Process]::Start($psi)
+      $out = $proc.StandardOutput.ReadToEnd()
+      if ($proc.WaitForExit(5000)) {
+        foreach ($linha in ($out -split "`r?`n")) {
+          if ($linha -match '^\s*AzureAdJoined\s*:\s*YES\s*$') { & $addMotivo 'Entra ID' }
+          elseif ($linha -match '^\s*DomainJoined\s*:\s*YES\s*$') { & $addMotivo 'dominio' }
+        }
+      } else {
+        try { $proc.Kill() } catch { }
+      }
+      $proc.Dispose()
+    } catch { }
+  }
+
+  try {
+    $base = Open-Base ([Microsoft.Win32.RegistryHive]::LocalMachine)
+    try {
+      $enr = $base.OpenSubKey('SOFTWARE\Microsoft\Enrollments', $false)
+      if ($enr) {
+        try {
+          foreach ($sub in $enr.GetSubKeyNames()) {
+            $sk = $enr.OpenSubKey($sub, $false)
+            if (-not $sk) { continue }
+            try {
+              $st = $sk.GetValue('EnrollmentState', $null)
+              $pidVal = $sk.GetValue('ProviderID', $null)
+              if ($null -ne $st -and [int]$st -eq 1 -and -not [string]::IsNullOrWhiteSpace([string]$pidVal)) {
+                & $addMotivo 'MDM'
+                break
+              }
+            } finally { $sk.Dispose() }
+          }
+        } finally { $enr.Dispose() }
+      }
+    } finally { $base.Dispose() }
+  } catch { }
+
+  return [pscustomobject]@{
+    Gerenciado = ($motivos.Count -gt 0)
+    Motivos    = @($motivos.ToArray())
+  }
+}
+
+function Test-PoliticaGerenciada([string]$Chave, [bool]$PcGerenciado, [bool]$MesmoGerenciado) {
+  return ($PcGerenciado -and -not $MesmoGerenciado -and ($Chave -like 'HKLM:\SOFTWARE\Policies\*'))
+}
+
+# ---------------------------------------------------------------- escopo de busca (Windows Search)
+
+function Initialize-InteropBusca {
+  if ('WinSearchInterop.SearchHelper' -as [type]) { return }
+  $codigo = @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace WinSearchInterop {
+  [ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF53"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ISearchScopeRule {
+    void get_PatternOrURL([MarshalAs(UnmanagedType.LPWStr)] out string ppszPatternOrURL);
+    void get_IsIncluded([MarshalAs(UnmanagedType.Bool)] out bool pfIsIncluded);
+    void get_IsDefault([MarshalAs(UnmanagedType.Bool)] out bool pfIsDefault);
+    void get_FollowFlags(out uint pfFollowFlags);
+  }
+
+  [ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF54"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IEnumSearchScopeRules {
+    [PreserveSig]
+    int Next(uint celt, [MarshalAs(UnmanagedType.Interface)] out ISearchScopeRule pprgelt, out uint pceltFetched);
+    void Skip(uint celt);
+    void Reset();
+    void Clone(out IEnumSearchScopeRules ppenum);
+  }
+
+  [ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF55"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ISearchCrawlScopeManager {
+    void AddDefaultScopeRule([MarshalAs(UnmanagedType.LPWStr)] string pszURL, [MarshalAs(UnmanagedType.Bool)] bool fInclude, uint fFollowFlags);
+    void AddRoot(IntPtr pSearchRoot);
+    void RemoveRoot([MarshalAs(UnmanagedType.LPWStr)] string pszURL);
+    void EnumerateRoots(out IntPtr ppSearchRoots);
+    void AddHierarchicalScope([MarshalAs(UnmanagedType.LPWStr)] string pszURL, [MarshalAs(UnmanagedType.Bool)] bool fInclude, [MarshalAs(UnmanagedType.Bool)] bool fDefault, [MarshalAs(UnmanagedType.Bool)] bool fOverrideChildren);
+    void AddUserScopeRule([MarshalAs(UnmanagedType.LPWStr)] string pszURL, [MarshalAs(UnmanagedType.Bool)] bool fInclude, [MarshalAs(UnmanagedType.Bool)] bool fOverrideChildren, uint fFollowFlags);
+    void RemoveScopeRule([MarshalAs(UnmanagedType.LPWStr)] string pszRule);
+    void EnumerateScopeRules(out IEnumSearchScopeRules ppSearchScopeRules);
+    void HasParentScopeRule([MarshalAs(UnmanagedType.LPWStr)] string pszURL, [MarshalAs(UnmanagedType.Bool)] out bool pfHasParentRule);
+    void HasChildScopeRule([MarshalAs(UnmanagedType.LPWStr)] string pszURL, [MarshalAs(UnmanagedType.Bool)] out bool pfHasChildRule);
+    void IncludedInCrawlScope([MarshalAs(UnmanagedType.LPWStr)] string pszURL, [MarshalAs(UnmanagedType.Bool)] out bool pfIsIncluded);
+    void IncludedInCrawlScopeEx([MarshalAs(UnmanagedType.LPWStr)] string pszURL, [MarshalAs(UnmanagedType.Bool)] out bool pfIsIncluded, out int pReason);
+    void RevertToDefaultScopes();
+    void SaveAll();
+    void GetParentScopeVersionId([MarshalAs(UnmanagedType.LPWStr)] string pszURL, out int plScopeId);
+    void RemoveDefaultScopeRule([MarshalAs(UnmanagedType.LPWStr)] string pszURL);
+  }
+
+  [ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF50"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ISearchCatalogManager {
+    void get_Name([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+    void GetParameter([MarshalAs(UnmanagedType.LPWStr)] string pszName, out IntPtr ppValue);
+    void SetParameter([MarshalAs(UnmanagedType.LPWStr)] string pszName, IntPtr pValue);
+    void GetCatalogStatus(out int pStatus, out int pPausedReason);
+    void Reset();
+    void Reindex();
+    void ReindexMatchingURLs([MarshalAs(UnmanagedType.LPWStr)] string pszPattern);
+    void ReindexSearchRoot([MarshalAs(UnmanagedType.LPWStr)] string pszRootURL);
+    void put_ConnectTimeout(uint dwConnectTimeout);
+    void get_ConnectTimeout(out uint pdwConnectTimeout);
+    void put_DataTimeout(uint dwDataTimeout);
+    void get_DataTimeout(out uint pdwDataTimeout);
+    void NumberOfItems(out int plCount);
+    void NumberOfItemsToIndex(out int plIncrementalCount, out int plNotificationQueue, out int plHighPriorityQueue);
+    void URLBeingIndexed([MarshalAs(UnmanagedType.LPWStr)] out string pszUrl);
+    void GetURLIndexingState([MarshalAs(UnmanagedType.LPWStr)] string pszURL, out uint pdwState);
+    void GetPersistentItemsChangedSink(out IntPtr ppISearchPersistentItemsChangedSink);
+    void RegisterViewForNotification([MarshalAs(UnmanagedType.LPWStr)] string pszView, IntPtr pViewChangedSink, out uint pdwCookie);
+    void GetItemsChangedSink(IntPtr pISearchNotifyInlineSite, ref Guid riid, out IntPtr ppv, out Guid pGUIDCatalogReset, out Guid pGUIDCheckPoint);
+    void UnregisterViewForNotification(uint dwCookie);
+    void SetExtension([MarshalAs(UnmanagedType.LPWStr)] string pszExtensionId, IntPtr pExtension, uint dwLength);
+    void GetExtension([MarshalAs(UnmanagedType.LPWStr)] string pszExtensionId, out IntPtr ppExtension, out uint pdwLength);
+    void GetQueryHelper(out IntPtr ppSearchQueryHelper);
+    void put_DiacriticSensitivity([MarshalAs(UnmanagedType.Bool)] bool fDiacriticSensitivity);
+    void get_DiacriticSensitivity([MarshalAs(UnmanagedType.Bool)] out bool pfDiacriticSensitivity);
+    void GetCrawlScopeManager(out ISearchCrawlScopeManager ppSearchCrawlScopeManager);
+  }
+
+  [ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF69"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface ISearchManager {
+    void GetIndexerVersionStr([MarshalAs(UnmanagedType.LPWStr)] out string ppszVersionString);
+    void GetIndexerVersion(out uint pdwMajor, out uint pdwMinor);
+    void GetParameter([MarshalAs(UnmanagedType.LPWStr)] string pszName, out IntPtr ppValue);
+    void SetParameter([MarshalAs(UnmanagedType.LPWStr)] string pszName, IntPtr pValue);
+    void get_ProxyName([MarshalAs(UnmanagedType.LPWStr)] out string ppszProxyName);
+    void get_BypassList([MarshalAs(UnmanagedType.LPWStr)] out string ppszBypassList);
+    void SetProxy(int sUseProxy, [MarshalAs(UnmanagedType.Bool)] bool fLocalByPassProxy, uint dwPortNumber, [MarshalAs(UnmanagedType.LPWStr)] string pszProxyName, [MarshalAs(UnmanagedType.LPWStr)] string pszByPassList);
+    void GetCatalog([MarshalAs(UnmanagedType.LPWStr)] string pszCatalog, out ISearchCatalogManager ppCatalogManager);
+    void get_UserAgent([MarshalAs(UnmanagedType.LPWStr)] out string ppszUserAgent);
+    void put_UserAgent([MarshalAs(UnmanagedType.LPWStr)] string pszUserAgent);
+    void get_UseProxy(out int pUseProxy);
+    void get_LocalBypass([MarshalAs(UnmanagedType.Bool)] out bool pfLocalBypass);
+    void get_PortNumber(out uint pdwPortNumber);
+  }
+
+  [ComImport, Guid("7D096C5F-AC08-4F1F-BEB7-5C22C517CE39")]
+  public class CSearchManager {}
+
+  public static class SearchHelper {
+    public static ISearchManager CreateManager() {
+      return (ISearchManager)(new CSearchManager());
+    }
+    public static string GetIndexerVersionStr() {
+      string v;
+      CreateManager().GetIndexerVersionStr(out v);
+      return v;
+    }
+    public static string GetCatalogName(string catalog) {
+      ISearchCatalogManager cat;
+      CreateManager().GetCatalog(catalog, out cat);
+      string name;
+      cat.get_Name(out name);
+      return name;
+    }
+    public static ISearchCrawlScopeManager GetCrawlScopeManager(string catalog) {
+      ISearchCatalogManager cat;
+      CreateManager().GetCatalog(catalog, out cat);
+      ISearchCrawlScopeManager csm;
+      cat.GetCrawlScopeManager(out csm);
+      return csm;
+    }
+    public static bool IncludedInCrawlScope(string url) {
+      bool inc;
+      GetCrawlScopeManager("SystemIndex").IncludedInCrawlScope(url, out inc);
+      return inc;
+    }
+    public static void SetUserScopeRule(string url, bool include) {
+      ISearchCrawlScopeManager csm = GetCrawlScopeManager("SystemIndex");
+      csm.AddUserScopeRule(url, include, true, 0);
+      csm.SaveAll();
+    }
+    public static void RemoveScopeRule(string url) {
+      ISearchCrawlScopeManager csm = GetCrawlScopeManager("SystemIndex");
+      csm.RemoveScopeRule(url);
+      csm.SaveAll();
+    }
+    public static System.Collections.Generic.List<object[]> GetUserScopeRules() {
+      ISearchCrawlScopeManager csm = GetCrawlScopeManager("SystemIndex");
+      IEnumSearchScopeRules en;
+      csm.EnumerateScopeRules(out en);
+      var list = new System.Collections.Generic.List<object[]>();
+      if (en == null) return list;
+      while (true) {
+        ISearchScopeRule rule;
+        uint fetched;
+        int hr = en.Next(1, out rule, out fetched);
+        if (hr != 0 || fetched == 0 || rule == null) break;
+        bool isDef;
+        rule.get_IsDefault(out isDef);
+        if (isDef) continue;
+        string url;
+        bool inc;
+        bool noEscopo;
+        rule.get_PatternOrURL(out url);
+        rule.get_IsIncluded(out inc);
+        csm.IncludedInCrawlScope(url, out noEscopo);
+        list.Add(new object[] { url, inc, noEscopo });
+      }
+      return list;
+    }
+  }
+}
+'@
+  Add-Type -TypeDefinition $codigo -Language CSharp
+}
+
+function Test-InteropBusca {
+  try {
+    Initialize-InteropBusca
+    $ver = [WinSearchInterop.SearchHelper]::GetIndexerVersionStr()
+    if ([string]::IsNullOrWhiteSpace($ver)) { return $false }
+    $nomeCat = [WinSearchInterop.SearchHelper]::GetCatalogName('SystemIndex')
+    if ($nomeCat -ne 'SystemIndex') { return $false }
+    $csm = [WinSearchInterop.SearchHelper]::GetCrawlScopeManager('SystemIndex')
+    if ($null -eq $csm) { return $false }
+    if (-not [WinSearchInterop.SearchHelper]::IncludedInCrawlScope('file:///C:\Users\')) { return $false }
+    if ([WinSearchInterop.SearchHelper]::IncludedInCrawlScope('file:///C:\Windows\')) { return $false }
+    return $true
+  } catch {
+    return $false
+  }
+}
+
+function Get-EscopoBuscaIncluido([Parameter(Mandatory)][string]$Url) {
+  Initialize-InteropBusca
+  return [bool]([WinSearchInterop.SearchHelper]::IncludedInCrawlScope($Url))
+}
+
+function Get-RegrasUsuarioBusca {
+  Initialize-InteropBusca
+  $regras = New-Object System.Collections.Generic.List[object]
+  foreach ($item in [WinSearchInterop.SearchHelper]::GetUserScopeRules()) {
+    $regras.Add([pscustomobject]@{
+        Url      = [string]$item[0]
+        Incluir  = [bool]$item[1]
+        NoEscopo = [bool]$item[2]
+      })
+  }
+  return @($regras.ToArray())
+}
+
+# Toda escrita no indice passa pela autoconferencia, inclusive o desfazer: com um metodo fora de ordem
+# na vtable, o "SaveAll" chamaria o RevertToDefaultScopes (visto em 09/12/2026, barrado por ela).
+function Assert-InteropBusca {
+  if (-not (Test-InteropBusca)) { throw 'interop do indice nao confere; nada foi mudado' }
+}
+
+function Set-EscopoBuscaCom([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][bool]$Incluir) {
+  Assert-InteropBusca
+  [WinSearchInterop.SearchHelper]::SetUserScopeRule($Url, $Incluir)
+}
+
+function Remove-EscopoBuscaCom([Parameter(Mandatory)][string]$Url) {
+  Assert-InteropBusca
+  [WinSearchInterop.SearchHelper]::RemoveScopeRule($Url)
+}
+
+function Restore-EscopoBusca($Item) {
+  if ($Item.tinhaRegraUsuario) {
+    Set-EscopoBuscaCom -Url $Item.url -Incluir ([bool]$Item.incluirAntes)
+  } else {
+    Remove-EscopoBuscaCom -Url $Item.url
+  }
+}
+
+function Set-EscopoBuscaAjuste {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string]$Lote,
+    [Parameter(Mandatory)][string]$Url,
+    [Parameter(Mandatory)][bool]$Incluir
+  )
+  Assert-Lote $Lote
+  $antes = Get-EscopoBuscaIncluido -Url $Url
+  if ($antes -eq $Incluir) {
+    return "ja      escopo $Url ($(if ($Incluir) { 'incluido' } else { 'excluido' }))"
+  }
+  $tinhaRegra = $false
+  foreach ($r in @(Get-RegrasUsuarioBusca)) {
+    if ($r.Url -ieq $Url) { $tinhaRegra = $true; break }
+  }
+  $id = New-IdItem $Lote
+  Add-LinhaAjuste ([ordered]@{
+      tipo = 'escopoBusca'; id = $id; lote = $Lote; url = $Url
+      incluirAntes = $antes; incluirDepois = $Incluir; tinhaRegraUsuario = $tinhaRegra
+    })
+  try {
+    Set-EscopoBuscaCom -Url $Url -Incluir $Incluir
+    $agora = Get-EscopoBuscaIncluido -Url $Url
+    if ($agora -ne $Incluir) { throw 'escopo nao mudou apos SaveAll' }
+    return "ok      escopo $Url -> $(if ($Incluir) { 'incluido' } else { 'excluido' })"
+  } catch {
+    Add-LinhaAjuste ([ordered]@{ tipo = 'falhou'; id = $id; lote = $Lote; motivo = $_.Exception.Message })
+    return "FALHOU  escopo $Url ($($_.Exception.Message))"
+  }
+}
+
+# ---------------------------------------------------------------- contas reais
+
+function Get-ContasReais {
+  $saida = New-Object System.Collections.Generic.List[object]
+  $base = Open-Base ([Microsoft.Win32.RegistryHive]::LocalMachine)
+  try {
+    $pl = $base.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList', $false)
+    if (-not $pl) { return @() }
+    try {
+      foreach ($sid in $pl.GetSubKeyNames()) {
+        if ($sid -notmatch '^S-1-(5-21|12-1)-[\d-]+$') { continue }
+        $sk = $pl.OpenSubKey($sid, $false)
+        if (-not $sk) { continue }
+        try {
+          $pasta = [string]$sk.GetValue('ProfileImagePath', '')
+          if (-not $pasta -or -not [IO.Directory]::Exists($pasta)) { continue }
+          $nome = '?'
+          try {
+            $secId = New-Object System.Security.Principal.SecurityIdentifier($sid)
+            $nome = $secId.Translate([System.Security.Principal.NTAccount]).Value
+          } catch { }
+          $saida.Add([pscustomobject]@{
+              SID   = $sid
+              Pasta = $pasta
+              Nome  = $nome
+            })
+        } finally { $sk.Dispose() }
+      }
+    } finally { $pl.Dispose() }
+  } finally { $base.Dispose() }
+  return @($saida.ToArray())
+}
+
+function Measure-PacoteNaPasta([Parameter(Mandatory)][string]$PastaPacote) {
+  if (-not [IO.Directory]::Exists($PastaPacote)) {
+    return [pscustomobject]@{ Estado = 'ausente'; Arquivos = 0; MaisNovo = $null; Truncado = $false }
+  }
+  $teto = 200000
+  $vistas = 0
+  $contagem = 0
+  $maisNovo = [datetime]::MinValue
+  $pilha = New-Object System.Collections.Generic.Stack[string]
+  $pilha.Push($PastaPacote)
+  $truncado = $false
+
+  while ($pilha.Count -gt 0) {
+    $dir = $pilha.Pop()
+    try {
+      foreach ($arq in [IO.Directory]::EnumerateFiles($dir)) {
+        $vistas++
+        if ($vistas -gt $teto) { $truncado = $true; break }
+        $contagem++
+        try {
+          $dt = [IO.File]::GetLastWriteTime($arq)
+          if ($dt -gt $maisNovo) { $maisNovo = $dt }
+        } catch { }
+      }
+      if ($truncado) { break }
+      foreach ($sub in [IO.Directory]::EnumerateDirectories($dir)) {
+        $vistas++
+        if ($vistas -gt $teto) { $truncado = $true; break }
+        $nomeSub = [IO.Path]::GetFileName($sub)
+        if ($nomeSub -ieq 'AC' -or $nomeSub -ieq 'SystemAppData') { continue }
+        $pilha.Push($sub)
+      }
+      if ($truncado) { break }
+    } catch [System.UnauthorizedAccessException] {
+      if ($dir -eq $PastaPacote) {
+        return [pscustomobject]@{ Estado = 'sem acesso'; Arquivos = 0; MaisNovo = $null; Truncado = $false }
+      }
+    } catch { }
+  }
+
+  $estado = if ($contagem -le 4) { 'nunca aberto' } else { 'usado' }
+  return [pscustomobject]@{
+    Estado   = $estado
+    Arquivos = $contagem
+    MaisNovo = $(if ($maisNovo -gt [datetime]::MinValue) { $maisNovo } else { $null })
+    Truncado = $truncado
   }
 }
 
@@ -829,4 +1285,6 @@ function New-PontoRestauracao {
 Export-ModuleMember -Function Get-ArquivoAjustes, Set-ArquivoAjustes, New-LoteAjuste, Set-RegistroAjuste,
   Remove-RegistroAjuste, New-ChaveAjuste, Remove-ChaveAjuste, Set-ServicoAjuste, Set-TarefaAjuste,
   Get-Ajustes, Test-Ajustes, Undo-Ajuste, New-PontoRestauracao, Test-Admin, Read-ValorRegistro,
-  Remove-ArquivosDiretos, Test-FamiliaPacote, Resolve-NomesExtras, Get-EstadoExtras, Invoke-Extras
+  Remove-ArquivosDiretos, Test-FamiliaPacote, Resolve-NomesExtras, Get-EstadoExtras, Invoke-Extras,
+  Get-PcGerenciado, Test-PoliticaGerenciada, Get-ContasReais, Measure-PacoteNaPasta,
+  Test-InteropBusca, Get-EscopoBuscaIncluido, Get-RegrasUsuarioBusca, Set-EscopoBuscaCom, Remove-EscopoBuscaCom, Restore-EscopoBusca, Set-EscopoBuscaAjuste

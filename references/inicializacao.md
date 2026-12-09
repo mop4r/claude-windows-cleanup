@@ -34,6 +34,7 @@ apps de IA que sobem sozinhos, agentes de acesso remoto que não são usados.
   o SYSTEM consegue apagar a chave. O registro é só cópia do que o indexador guarda.
 - **Caminho que funciona: o painel.** `control.exe srchadmin.dll` → Modificar → desmarcar a pasta. É o usuário quem
   clica, em 30 s.
+- **Por script (desde 09/12/2026):** `scripts/indice-busca.ps1 -Excluir <pasta>` faz o mesmo que o painel pela API COM (`ISearchCrawlScopeManager`), com desfazer e conferência; `-Listar` mostra as regras. A ordem da vtable foi conferida (um método fora de ordem fazia o "salvar" chamar o `RevertToDefaultScopes`) e a autoconferência roda antes de toda escrita.
 - Como provar uma exclusão: contar no índice uma pasta pequena dentro dela (`ADODB` com `Search.CollatorDSO`,
   `SCOPE='file:C:/...'`, com `TOP` para não estourar o tempo) e criar um arquivo novo lá para ver se é indexado.
 - `Restart-Service WSearch` pode deixar a busca **parada** (os filtros não respondem e o start falha). Sempre

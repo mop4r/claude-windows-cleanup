@@ -18,7 +18,7 @@ com desfazer para toda mudança no sistema**.
 
 A maioria dos "limpadores de PC" aplica uma lista fixa e torce. Esta skill trabalha como um técnico cuidadoso:
 **medir → classificar → perguntar → apagar → conferir → relatar**. Cada regra saiu de uma limpeza real que deu errado
-em algum ponto, e as [26 lições numeradas](references/licoes.md) contam exatamente o que aconteceu.
+em algum ponto, e as [27 lições numeradas](references/licoes.md) contam exatamente o que aconteceu.
 
 ## O que ela faz
 
@@ -87,6 +87,8 @@ Todo script funciona também sem o Claude:
 | `scripts/inicializacao.ps1 [-Tudo] [-Desligar '<Id>' [-Parar]]` | Lista tudo o que sobe com o Windows; desliga pelo Id, com ponto de restauração e desfazer |
 | `scripts/telemetria.ps1 [-Listar] [-Simular] [-Extras Copilot,Recall,...]` | Desliga a telemetria (idempotente); 17 extras de privacidade e IA, um por um; `-Simular` mostra o que mudaria sem tocar em nada |
 | `scripts/ajustes.ps1 [-Listar] [-Simular] [-Extras <nomes>]` | 20 ajustes opcionais: mostrar extensões, AutoPlay desligado, Update sem reiniciar com gente logada, driver só do fabricante, sem Insider, atraso de inicialização, inicialização rápida, Sensor de Armazenamento... |
+| `scripts/indice-busca.ps1 [-Listar] [-Excluir <pasta>] [-Incluir <pasta>] [-Simular]` | Tira pastas (código, builds, node_modules) do índice de busca do Windows pela API COM, com desfazer; se autoconfere antes de qualquer escrita |
+| `scripts/contas.ps1 [-Pacote <PackageFamilyName>]` | Lista as contas reais do PC e, em cada uma, se um app da Store já foi aberto |
 | `scripts/deprovisionar.ps1 -Familia <PackageFamilyName>` | Depois de remover um app da Store de todas as contas, impede o Windows Update de reinstalar |
 | `scripts/desfazer.ps1 [-Verificar] [-Lote <id> \| -Id <id> \| -Ultimo]` | Lista e desfaz as mudanças registradas; `-Verificar` diz quais uma atualização do Windows reverteu |
 | `scripts/restauracao.ps1 -Descricao "..."` | Cria ponto de restauração, passando do limite de um por 24 h, e confere que ele existe |

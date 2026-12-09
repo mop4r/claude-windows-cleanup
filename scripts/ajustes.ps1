@@ -43,13 +43,20 @@ param(
   # Lista de extras ("A,B" ou A,B); conferida contra o catalogo em Resolve-NomesExtras.
   [string[]]$Extras,
   [switch]$Simular,
-  [switch]$SemPontoRestauracao
+  [switch]$SemPontoRestauracao,
+  [switch]$MesmoGerenciado
 )
 $ErrorActionPreference = 'Continue'
 Import-Module (Join-Path $PSScriptRoot 'lib\Ajustes.psm1') -Force
 $catalogo = & (Join-Path $PSScriptRoot 'lib\CatalogoAjustes.ps1')
 try { $Extras = @(Resolve-NomesExtras -Catalogo $catalogo -Nomes $Extras) }
 catch { "FALHOU  $($_.Exception.Message)"; exit 1 }
+
+$pcGerenciado = Get-PcGerenciado
+if ($pcGerenciado.Gerenciado) {
+  "AVISO   PC gerenciado ($($pcGerenciado.Motivos -join ', ')): politicas HKLM podem ser sobrescritas ou conflitar com as da empresa"
+}
+$pularPoliticas = ($pcGerenciado.Gerenciado -and -not $MesmoGerenciado)
 
 if ($Listar) {
   Get-EstadoExtras -Catalogo $catalogo
@@ -84,7 +91,7 @@ if (-not $Simular) {
   $lote = New-LoteAjuste -Descricao ('ajustes: ' + ($Extras -join ', ')) -PontoRestauracao $ponto
 }
 
-$saidas = @(Invoke-Extras -Lote $lote -Catalogo $catalogo -Nomes $Extras -Simular:$Simular)
+$saidas = @(Invoke-Extras -Lote $lote -Catalogo $catalogo -Nomes $Extras -Simular:$Simular -PularPoliticasHklm:$pularPoliticas)
 $saidas
 if ($Simular) { 'fim: simulacao (nada foi mudado)'; exit 0 }
 $falhas = @($saidas | Where-Object { $_ -match '^FALHOU' }).Count

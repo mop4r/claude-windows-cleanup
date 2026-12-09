@@ -11,7 +11,7 @@ seção 2 virou extras do `telemetria.ps1` (`Spotlight`, `IAApps`, `AgenteConfig
 `HistoricoAtividades`, `SincronizarConfiguracoes`, `Fala`, `CameraBloqueio`, `TelemetriaApps`, `PermissoesApps`,
 `Proximidade`); o resto da seção 2 que é registro virou o **`scripts/ajustes.ps1`** (tabela abaixo); do método, os
 itens 1 (`scripts/deprovisionar.ps1`), 2 (`desfazer.ps1 -Verificar`), 3 (já relia; agora também apagar valor, criar e
-apagar chave com desfazer) e 4 (`Remove-ArquivosDiretos`). Continuam manuais: placa de rede, "permitir desligar o
+apagar chave com desfazer) e 4 (`Remove-ArquivosDiretos`); em 09/12 também os itens 5 (`contas.ps1`), 6 (`Get-PcGerenciado`), 7 (as ferramentas já eram chamadas pelo caminho completo), 8 (`indice-busca.ps1`) e a tarefa protegida pela API COM. Continuam manuais: placa de rede, "permitir desligar o
 dispositivo", plano de energia, `cleanmgr /sagerun`, cache do Iniciar, alias do Python, reparo e diagnóstico, e os
 itens 5 a 9 do método.
 

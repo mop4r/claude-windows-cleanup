@@ -18,7 +18,7 @@ undo for every system change**.
 
 Most "PC cleaner" scripts apply a fixed list and hope for the best. This skill works the way a careful technician
 would: **measure → classify → ask → delete → verify → report**. Every rule in it came from a real cleanup that went
-wrong at some point, and the [26 numbered lessons](references/licoes.md) say exactly what happened.
+wrong at some point, and the [27 numbered lessons](references/licoes.md) say exactly what happened.
 
 ## What it does
 
@@ -91,6 +91,8 @@ Every script also works without Claude:
 | `scripts/inicializacao.ps1 [-Tudo] [-Desligar '<Id>' [-Parar]]` | Lists everything that starts with Windows; disables by Id, with restore point and undo |
 | `scripts/telemetria.ps1 [-Listar] [-Simular] [-Extras Copilot,Recall,...]` | Turns telemetry off (idempotent); 17 privacy and AI extras one by one; `-Simular` shows what would change without touching anything |
 | `scripts/ajustes.ps1 [-Listar] [-Simular] [-Extras <names>]` | 20 opt-in tweaks: show extensions, AutoPlay off, no auto-restart while signed in, drivers only from the vendor, no Insider, startup delay, fast startup, Storage Sense... |
+| `scripts/indice-busca.ps1 [-Listar] [-Excluir <folder>] [-Incluir <folder>] [-Simular]` | Excludes folders (code, builds, node_modules) from Windows Search through its COM API, with undo; self-checks before any write |
+| `scripts/contas.ps1 [-Pacote <PackageFamilyName>]` | Lists the real user accounts and, per account, whether a Store app was ever opened |
 | `scripts/deprovisionar.ps1 -Familia <PackageFamilyName>` | After removing a Store app from every account, keeps Windows Update from reinstalling it |
 | `scripts/desfazer.ps1 [-Verificar] [-Lote <id> \| -Id <id> \| -Ultimo]` | Lists and undoes recorded system changes; `-Verificar` reports which ones a Windows update reverted |
 | `scripts/restauracao.ps1 -Descricao "..."` | Creates a restore point, past the once-per-24-hours limit, and confirms it exists |

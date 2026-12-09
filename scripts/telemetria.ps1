@@ -43,13 +43,20 @@ param(
   # Lista de extras ("A,B" ou A,B); conferida contra o catalogo em Resolve-NomesExtras.
   [string[]]$Extras,
   [switch]$Simular,
-  [switch]$SemPontoRestauracao
+  [switch]$SemPontoRestauracao,
+  [switch]$MesmoGerenciado
 )
 $ErrorActionPreference = 'Continue'
 Import-Module (Join-Path $PSScriptRoot 'lib\Ajustes.psm1') -Force
 $catalogo = & (Join-Path $PSScriptRoot 'lib\CatalogoTelemetria.ps1')
 try { $Extras = @(Resolve-NomesExtras -Catalogo $catalogo -Nomes $Extras) }
 catch { "FALHOU  $($_.Exception.Message)"; exit 1 }
+
+$pcGerenciado = Get-PcGerenciado
+if ($pcGerenciado.Gerenciado) {
+  "AVISO   PC gerenciado ($($pcGerenciado.Motivos -join ', ')): politicas HKLM podem ser sobrescritas ou conflitar com as da empresa"
+}
+$pularPoliticas = ($pcGerenciado.Gerenciado -and -not $MesmoGerenciado)
 
 if ($Listar) {
   Get-EstadoExtras -Catalogo $catalogo
@@ -72,6 +79,10 @@ if (-not $Simular) {
 $saidas = New-Object System.Collections.Generic.List[string]
 function Out-Linha([string]$t) { $saidas.Add($t); $t }
 function Definir-Valor($chave, $nome, $valor, $tipo = 'DWord') {
+  if (Test-PoliticaGerenciada -Chave $chave -PcGerenciado $pcGerenciado.Gerenciado -MesmoGerenciado $MesmoGerenciado) {
+    Out-Linha "pulado  $chave\$nome (PC gerenciado)"
+    return
+  }
   if ($Simular) {
     $v = Read-ValorRegistro $chave $nome
     if ($v.Existe -and $v.Tipo -eq $tipo -and "$($v.Valor)" -eq "$valor") { Out-Linha "ja      $chave\$nome" }
@@ -84,6 +95,10 @@ function Definir-Valor($chave, $nome, $valor, $tipo = 'DWord') {
   Out-Linha (Set-RegistroAjuste -Lote $lote -Chave $chave -Nome $nome -Valor $valor -Tipo $tipo)
 }
 function Remover-Valor($chave, $nome) {
+  if (Test-PoliticaGerenciada -Chave $chave -PcGerenciado $pcGerenciado.Gerenciado -MesmoGerenciado $MesmoGerenciado) {
+    Out-Linha "pulado  $chave\$nome (PC gerenciado)"
+    return
+  }
   if ($Simular) {
     $v = Read-ValorRegistro $chave $nome
     if (-not $v.Existe) { Out-Linha "ja      $chave\$nome (ausente)" }
@@ -212,7 +227,7 @@ if (Test-Path $vs) {
 }
 
 if ($Extras) {
-  Invoke-Extras -Lote $lote -Catalogo $catalogo -Nomes $Extras -Simular:$Simular | ForEach-Object { Out-Linha $_ }
+  Invoke-Extras -Lote $lote -Catalogo $catalogo -Nomes $Extras -Simular:$Simular -PularPoliticasHklm:$pularPoliticas | ForEach-Object { Out-Linha $_ }
 }
 
 if ($Simular) { "fim: simulacao (nada foi mudado)"; exit 0 }
