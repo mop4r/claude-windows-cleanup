@@ -191,7 +191,7 @@ if ($precisaAdmin -and -not (Test-Admin)) { Write-Output 'FALHOU  desligar entra
 $ponto = $null
 if (-not $SemPontoRestauracao) {
   if (-not (Test-Admin)) { Write-Output 'FALHOU  ponto de restauracao precisa de administrador (ou -SemPontoRestauracao)'; exit 3 }
-  try { $ponto = New-PontoRestauracao -Descricao "limpeza-windows: inicializacao ($($alvos.Count) item)"; Write-Output "ok      ponto de restauracao $ponto" }
+  try { $ponto = New-PontoRestauracao -Descricao "limpeza-windows: inicializacao ($(@($alvos).Count) item)"; Write-Output "ok      ponto de restauracao $ponto" }
   catch { Write-Output "FALHOU  ponto de restauracao: $($_.Exception.Message)"; exit 3 }
 }
 $desc = 'inicializacao: desligar ' + (($alvos | ForEach-Object { $_.Id }) -join ', ')

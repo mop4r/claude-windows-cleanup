@@ -393,7 +393,8 @@ function Set-ServicoAjuste {
   [CmdletBinding()]
   param(
     [Parameter(Mandatory)][string]$Lote,
-    [Parameter(Mandatory)][ValidatePattern('^[\w.\-]{1,256}$')][string]$Nome,
+    # Nome de servico pode ter espaco ("Apple Mobile Device Service"); continua sem \ (vai no caminho do registro) nem curinga.
+    [Parameter(Mandatory)][ValidateLength(1, 256)][ValidatePattern('^[\w.\-]+( [\w.\-]+)*$')][string]$Nome,
     [Parameter(Mandatory)][ValidateSet('Automatico', 'AutomaticoAtrasado', 'Manual', 'Desativado')][string]$Inicio,
     [switch]$Parar
   )

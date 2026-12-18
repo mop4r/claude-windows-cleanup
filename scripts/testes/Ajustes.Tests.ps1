@@ -120,3 +120,23 @@ Describe 'Ajustes de registro com desfazer' {
     try { $svc.GetFolder('\').DeleteFolder($pastaTarefa.Trim('\'), 0) } catch { }
   }
 }
+
+Describe 'Nome de servico' {
+  Set-ArquivoAjustes (Join-Path $TestDrive 'ajustes-servico.jsonl')
+  $lote = New-LoteAjuste -Descricao 'teste nome de servico'
+  $inexistente = "Servico Com Espaco Teste $sufixo"
+
+  It 'aceita nome com espaco (ex.: Apple Mobile Device Service)' {
+    Set-ServicoAjuste -Lote $lote -Nome $inexistente -Inicio Manual | Should Match '^nao ha'
+  }
+
+  foreach ($ruim in @('..\Tcpip', 'a\b', 'svc*', 'svc?', 'svc[1]', ' inicio', 'fim ', 'dois  espacos', '')) {
+    It "recusa nome '$ruim'" {
+      { Set-ServicoAjuste -Lote $lote -Nome $ruim -Inicio Manual } | Should Throw
+    }
+  }
+
+  It 'nome recusado nao grava nada no registro de ajustes' {
+    @(Get-Ajustes -Lote $lote).Count | Should Be 0
+  }
+}
